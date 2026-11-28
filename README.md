@@ -109,7 +109,7 @@ and, after a change, whether it was applied at once or needs a restart. At the b
 | | Picture | Fit (4:3, bars at the sides, default), Fill (stretched over the window) | after a restart |
 | | Frame Rate | Original (30 fps, the console's, default), 60 fps (the game clock follows real time, cutscenes keep their pace) | after a restart |
 | Graphics | Anti-Aliasing | On (FXAA, default), Off | at once |
-| | Anisotropic Filtering | Off-16x (16x default) | at once |
+| | Anisotropic Filtering | Off-16x (16x default): textures with mipmaps seen at an angle; little change at 2x scale and above | at once |
 | | Effects | Bloom (default), Bloom + Ambient Occlusion, Off | at once |
 | | Gamma | Original (default), Modern (brighter), Warm | at once |
 | Audio | Master Volume | 0-100% (100% default) | at once |

@@ -142,8 +142,8 @@ static const OverlayOption k_options[] = {
     { "Graphics", "Anti-Aliasing", "FXAA over the finished picture: smoother edges.",
       "The whole picture, menus too: at once.",
       CHOICES(k_onoff), 1, 0, "fxaa", k_01, apply_fxaa },
-    { "Graphics", "Anisotropic Filtering", "Sharper floors and walls at an angle.",
-      "Floors, walls and the ground seen at an angle: at once.",
+    { "Graphics", "Anisotropic Filtering", "Sharper textures seen at an angle (those with mipmaps); "
+      "little change at Resolution Scale 2x and above.", "3D scenes: at once.",
       CHOICES(k_aniso), 4, 0, "aniso", k_aniso_v, apply_aniso },
     { "Graphics", "Effects", "Bloom on bright lights; ambient occlusion darkens corners and contacts "
       "(costs GPU time at high scales).", "3D scenes: at once. Not the menus, books or movies.",
