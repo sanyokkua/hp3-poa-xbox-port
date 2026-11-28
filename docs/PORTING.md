@@ -872,6 +872,38 @@ After the owner's play test 4 (no issues), at `0961689` plus the release commits
   HOME (`HPPOA_NO_UI=1`, USA iso): 3 min 23 s; the installed app over the route above: logos to the Flipendo prompt,
   29.9-30.0 fps, clean exit at 165 s (no controller attached in this run).
 
+## 0.1.2: overlay audit (2026-11-28)
+
+Every row of the settings overlay, proven in the running game (dev build, M1 Pro, 2560x1440 window), in a throwaway HOME
+and game copy, the method of hp1-xbox-port's PORTING 3g: rows changed live with `NFSU2_OVERLAY_SCRIPT` or set at launch,
+shots of the presented frame (`NFSU2_OVERLAY_SHOT`), sound from `RECOMP_AUDIO_DUMP`. Scene: New Game by pad script
+(`HPPOA_START_CHAPTER=1`), then the game's pause menu, so the picture stands still under the overlay. Per-cell numbers are
+mean |diff| x10 of 12x8 cells; "edge" is the mean |dx| of green in the strip left of the panel.
+
+| Row | How proven | Evidence | Verdict |
+|---|---|---|---|
+| Display | live Window -> Full Screen -> Window | `[metal] drawable 3456x2234`, then `3456x2104` (from 2560x1440) | works |
+| Resolution Scale | live 3x -> 2x -> 3x on the title | `[MTL] rendering at 2x`, `3x`; PSNR to the first shot 32.3 dB at 2x, 36.1 dB back at 3x | works |
+| Picture | A/B at launch, title menu | **Was wrong:** Fit showed the 4:3 picture stretched to 16:9 (the menu's round glow wide); now 4:3 with bars, Fill stretched | fixed, works |
+| Frame Rate | Original vs `HPPOA_FPS=60`, `RECOMP_FPS_LOG=1`; `fps=60` in settings.ini | 30.0 fps vs 59.9-60.0 fps on the same route; `[fps] frame rate: 60` read back from the file | works |
+| Anti-Aliasing | live On/Off x3 | strip edge 0.240 / 0.236, lower part 0.192 / 0.188, the same in all three pairs | works (small at 3x) |
+| Anisotropic Filtering | closed-menu shots 16x/Off/16x, at 3x and 1x | same-setting shots differ only where the pause menu animates; 16x -> Off changes the corridor by 0.1-0.4 per cell at 3x, 1-1.9 at 1x | works, mostly at low scales; help text now says so |
+| Effects | live Bloom -> AO -> Off, x2 | `[post] ... ambient occlusion on` / `bloom 0.00`; the scene right of the panel changes 1.4-3.0 per cell (AO), 1.1-1.7 (Off); Bloom -> Bloom 0 | works |
+| Gamma | live Original/Modern/Warm x2 | `[post] gamma modern` / `warm`; strip luma 16.89 / 20.23 / 13.64, repeatable | works |
+| Master Volume | live 100 -> 0 -> 100 % | output RMS 345 (steady), down to 0 for 2 s, back to 345 | works |
+| Vibration | `RECOMP_RUMBLE_TRACE=1` | XInputSetState (direct path) feeds `usb_gamepad_output` (the row's scale) and `SDL_GameControllerRumble`; no rumble reached by script | proven to SDL by code; motors not tried |
+| Keyboard as Controller | launch with no pad | `[keyboard] on: ...` (virtual pad on port 0) | kept; keys into the game need a person |
+| Skip Logo Movies | `HPPOA_SKIP_LOGOS=1` | `[movie] logo EAC_USA skipped`, `logo wb skipped` | works |
+| Skip Cutscenes | default On, New Game with Start pulses | `[cutscene] 821FA95C fast-forward (not skippable)`, `done: 3600 game ms in 610 wall ms`; scripted scenes the same | works |
+| Performance Overlay | live On, menu closed; Off | box top left `30` fps `34` ms; gone after Off | works |
+| Logs | live Open (a `logs/` folder next to the run's `player/`) | Finder opened the window "logs" | works |
+| settings.ini | `aniso=8`, `fps=60` in the file | next start `[overlay] settings: ... fps=60 ... aniso=8 ...` | works |
+
+Found and fixed:
+- **Picture Fit stretched the picture to 16:9.** The runtime answers a 16:9 TV by default (`RECOMP_WIDESCREEN`); PoA draws
+  4:3 whatever the flag, so `present()` widened it a third. `engine/src/main.c` now defaults `RECOMP_WIDESCREEN=0`, as GoF.
+- **Anisotropic Filtering help** said "sharper floors and walls"; it now says textures with mipmaps, little change from 2x up.
+
 ## Pitfalls (each cost a run)
 
 - **A seed inside an instruction** cuts a function in two; its switch cases become fake functions without their tables. Run
