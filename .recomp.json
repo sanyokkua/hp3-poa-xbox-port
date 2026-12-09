@@ -1,0 +1,35 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Harry Potter and the Prisoner of Azkaban",
+  "system": "Xbox",
+  "type": "recomp",
+  "original": {
+    "region": "USA",
+    "serial": "0x4541004C",
+    "sha1": "efa8e05cad2c7d18906b71842ef6a5c062b1be01"
+  },
+  "project": "Harry Potter Prisoner of Azkaban for Mac",
+  "status": "playable",
+  "targets": [
+    "macOS"
+  ],
+  "toolchain": "Xboxrecomp",
+  "approach": "Static recompilation of the Xbox x86 code to C, Metal renderer",
+  "maintainers": [
+    {
+      "name": "sanyokkua",
+      "link": "https://github.com/sanyokkua"
+    }
+  ],
+  "links": [
+    {
+      "label": "Releases",
+      "url": "https://github.com/sanyokkua/hp3-poa-xbox-port/releases"
+    },
+    {
+      "label": "xboxrecomp",
+      "url": "https://github.com/sp00nznet/xboxrecomp"
+    }
+  ],
+  "notes": "macOS on Apple Silicon, USA disc only. Played about an hour without problems."
+}
