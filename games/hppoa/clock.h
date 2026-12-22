@@ -25,7 +25,7 @@ void hppoa_hz_sync(void);                    /* the 100 Hz counters from the loc
 void hppoa_chapter_start(void);              /* the chapter start 0x115390: a level start for the proof tools */
 void hppoa_pad_state(uint32_t state);        /* pad 1's state after the game's own read: record / replay */
 int hppoa_fast(int on);                      /* Skip Cutscenes: the host stops waiting / waits again; 0 = not now, ask at
-                                              * the next tick */
+                                              * the next tick; -1 = not possible */
 uint32_t hppoa_scene_name(uint32_t cut);     /* a cutscene's package name as a hash */
 /* load sync (proof runs and Skip Cutscenes, clock.c) */
 int hppoa_sync_loads_on(void);

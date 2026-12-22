@@ -21,6 +21,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "recomp_funcs.h"
+#include "common/steplock.h"
 #include "clock.h"
 #include "devtools.h"
 #include "guest.h"
@@ -87,7 +88,7 @@ static int skip_cutscenes_on(void)
 {
     if (hppoa_skip_cutscenes < 0)
         hppoa_skip_cutscenes = env_on("HPPOA_SKIP_CUTSCENES");
-    return hppoa_skip_cutscenes;
+    return hppoa_skip_cutscenes && sl_lock_on();   /* without the step lock the steps would follow the host's time */
 }
 
 static HppoaScene scene_now(void)
@@ -113,11 +114,19 @@ void hppoa_skip_tick(void)
 {
     static uint32_t from;
     HppoaScene now;
+    int r;
     if (!hppoa_on_game_thread() || (!s_skip.on && !s_fast))
         return;
     now = scene_now();
     hppoa_skip_ended(&s_skip, &now);
-    if (s_skip.on == s_fast || !hppoa_fast(s_skip.on))
+    if (!skip_cutscenes_on())
+        s_skip.on = 0;                 /* the row was turned off meanwhile */
+    if (s_skip.on == s_fast)
+        return;
+    r = hppoa_fast(s_skip.on);
+    if (r < 0)
+        s_skip.on = 0;                 /* not possible: the scene plays */
+    if (r <= 0)
         return;
     s_fast = s_skip.on;
     xa2_set_mute(s_fast);

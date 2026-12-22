@@ -236,7 +236,7 @@ static int naps(int ms)
     return atomic_load(&s_fast) ? ms * 10 : ms;
 }
 
-int hppoa_sync_loads_on(void)
+static int hppoa_proof_sync(void)   /* the load sync of a proof run, for the whole run */
 {
     static int on = -1;
     if (on < 0) {
@@ -245,7 +245,12 @@ int hppoa_sync_loads_on(void)
         if (on)
             fprintf(stderr, "[sync] the game thread waits for the archive workers at each tick and wait poll\n");
     }
-    return on || atomic_load(&s_fast);
+    return on;
+}
+
+int hppoa_sync_loads_on(void)
+{
+    return hppoa_proof_sync() || atomic_load(&s_fast);
 }
 
 static int worker_slot(uint32_t obj)
@@ -286,11 +291,12 @@ static int audio_behind(void)
 /* The worker's deadline [0x383E30] moves 10 ms a round; it sleeps until it. After a skip the deadline is ahead of the
  * host by all the time skipped (it would sleep that long, the sound standing still): the worker's own thread, just
  * before it reads the deadline, sets it to now. */
-static _Atomic int s_au_ahead;
+static _Atomic int s_au_ahead, s_au_running;
 static uint32_t audio_host_paced(uint32_t host)
 {
+    atomic_store(&s_au_running, 1);
     if (atomic_exchange(&s_au_ahead, 0))
-        MEM32(0x00383E30u) = host;
+        MEM32(0x00383E30u) = host = MEM32(MEM32(0x002C7940u));   /* KeTickCount now: the round may have waited */
     return host;
 }
 
@@ -315,7 +321,11 @@ uint32_t hppoa_audio_round(uint32_t host)
         atomic_store(&s_au_based, 1);
         fprintf(stderr, "[sync] the audio worker's rounds follow the lock's 100 Hz count\n");
     }
-    for (t = 0; t < naps(250) && hppoa_sync_loads_on() && !hppoa_audio_go(atomic_load(&s_sync_all), n, audio_due()); t++) {
+    for (t = 0; t < naps(250) && hppoa_sync_loads_on(); t++) {
+        /* the lock's time is read only while the game thread waits here: elsewhere (a long read) a read of it could
+         * start the 2 s rule (steplock.c) */
+        if (atomic_load(&s_sync_all) && hppoa_audio_go(1, n, audio_due()))
+            break;
         depth = xbox_gil_suspend();
         nap();
         xbox_gil_resume(depth);
@@ -329,12 +339,16 @@ uint32_t hppoa_audio_round(uint32_t host)
 
 /* Proof mode at a chapter start: the rounds go on from here in the lock's phase (the game thread waited for the due
  * ones just before). */
-static void audio_align(void)
+static void audio_align_now(void)
 {
-    if (!atomic_load(&s_au_based))
-        return;
     atomic_store(&s_au_base_u, sl_lock_ticks(60000));
     atomic_store(&s_au_base_n, atomic_load(&s_au_rounds));
+}
+
+static void audio_align(void)
+{
+    if (atomic_load(&s_au_based))
+        audio_align_now();
 }
 
 /* The APU (the DirectSound voices' end, their play positions) on the lock (proof runs, from the first chapter start):
@@ -478,21 +492,27 @@ static void sync_io(const char *where)
 /* Skip Cutscenes (tweaks.c). Under the step lock a present moves the game's time by its two vblanks whatever the host
  * does, so the game runs the same steps when the presents do not wait for the display. What other threads do has to keep
  * up with that time instead of the host's, as in a proof run: the archive workers' reads, the audio worker's rounds and
- * the APU (a line of speech started in the scene ends at its own time, and none is left over after it). On and off at a
- * tick on the game thread with no guest lock held; 0: not now. Proof runs have all of it on already. */
+ * the APU (a line of speech started in the scene ends at its own time, and none is left over after it). At a tick, on
+ * the game thread. On needs no guest lock held (0: not now) and the APU to follow (-1: it did not, nothing changed);
+ * off always works. Proof runs have all of it on already. */
 int hppoa_fast(int on)
 {
     static int apu_ours;
-    if (!sl_lock_on() || xbox_cs_held() > 0)
-        return 0;
     if (on) {
-        if (!hppoa_sync_loads_on())
-            atomic_store(&s_au_based, 0);   /* the audio worker's rounds are counted from its next one */
-        atomic_store(&s_fast, 1);
+        if (!sl_lock_on() || xbox_cs_held() > 0)
+            return 0;
         apu_ours = !s_apu_on;
         apu_start();
+        if (!s_apu_on)
+            return -1;
+        if (!hppoa_sync_loads_on() && atomic_load(&s_au_running)) {   /* the worker's rounds are due from here */
+            audio_align_now();
+            atomic_store(&s_au_based, 1);
+        }
+        atomic_store(&s_fast, 1);
         return 1;
     }
+    atomic_store(&s_au_ahead, !hppoa_proof_sync());   /* before the worker can see the end */
     atomic_store(&s_fast, 0);
     if (apu_ours && s_apu_on) {
         mcpx_apu_ff_stop();
@@ -501,7 +521,6 @@ int hppoa_fast(int on)
     apu_ours = 0;
     if (!hppoa_sync_loads_on()) {
         atomic_store(&s_au_based, 0);
-        atomic_store(&s_au_ahead, 1);
         atomic_store(&s_wait_slot, -1);
     }
     return 1;
