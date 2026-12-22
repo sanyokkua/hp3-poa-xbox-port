@@ -110,6 +110,28 @@ static void test_restore(void)
     CHECK(memcmp(was, m, sizeof m) == 0);
 }
 
+static void test_clip(void)
+{
+    HppoaVert in[3] = { { 600, 0, 0, 0 }, { 680, 0, 1, 0 }, { 600, 80, 0, 1 } }, out[5];
+    float x = 600, w = 80, u0 = 0, u1 = 1;
+    int i, n = hppoa_view_clip(in, out);
+    CHECK(n == 4);                                  /* a corner cut off by the right edge */
+    for (i = 0; i < n; i++)
+        CHECK(out[i].x <= 640.0f && NEAR(out[i].u, (out[i].x - 600) / 80) && NEAR(out[i].v, out[i].y / 80));
+    for (i = 0; i < 3; i++)
+        in[i].x += 67;                              /* a parked health ring: nothing left */
+    CHECK(hppoa_view_clip(in, out) == 0);
+    in[0].x = -10; in[1].x = 650; in[2].x = -10;
+    CHECK(hppoa_view_clip(in, out) == 4);
+    in[0].x = 0; in[1].x = 640; in[2].x = 0;
+    CHECK(hppoa_view_clip(in, out) == 3 && memcmp(in, out, sizeof in) == 0);   /* inside: untouched */
+    CHECK(hppoa_view_clip_rect(&x, &w, &u0, &u1) && x == 600 && w == 40 && u0 == 0 && NEAR(u1, 0.5f));
+    x = -20; w = 40; u0 = 0; u1 = 1;
+    CHECK(hppoa_view_clip_rect(&x, &w, &u0, &u1) && x == 0 && w == 20 && NEAR(u0, 0.5f) && u1 == 1);
+    x = 640; w = 60;
+    CHECK(!hppoa_view_clip_rect(&x, &w, &u0, &u1));
+}
+
 int main(void)
 {
     test_wide();
@@ -118,6 +140,7 @@ int main(void)
     test_bars();
     test_viewport();
     test_restore();
+    test_clip();
     if (fails)
         return 1;
     printf("hppoa view ok\n");

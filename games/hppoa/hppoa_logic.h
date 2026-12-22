@@ -457,6 +457,53 @@ static inline int hppoa_view_perspective(const float *m, int transposed)
 /* An x of the 640 wide 2D screen in the 4:3 middle of the wide picture. */
 static inline float hppoa_view_mid(float x, float wide) { return 320.0f + (x - 320.0f) / wide; }
 
+/* 2D past the left or right edge of the 640 wide screen: on the Xbox the screen's edge hides it (the game parks widgets
+ * there), in the wide picture's sides it would show. A triangle cut at both edges: its corners in out, 0 for nothing left,
+ * else 3 to 5 of them (a fan). */
+typedef struct { float x, y, u, v; } HppoaVert;
+
+static inline int hppoa_view_cut(const HppoaVert *in, int n, HppoaVert *out, float edge, float side)
+{
+    int i, m = 0;
+    for (i = 0; i < n; i++) {
+        const HppoaVert *a = &in[i], *b = &in[(i + 1) % n];
+        float da = (a->x - edge) * side, db = (b->x - edge) * side;   /* > 0 inside */
+        if (da >= 0.0f)
+            out[m++] = *a;
+        if ((da > 0.0f && db < 0.0f) || (da < 0.0f && db > 0.0f)) {
+            float t = da / (da - db);
+            out[m].x = edge;
+            out[m].y = a->y + (b->y - a->y) * t;
+            out[m].u = a->u + (b->u - a->u) * t;
+            out[m++].v = a->v + (b->v - a->v) * t;
+        }
+    }
+    return m;
+}
+
+static inline int hppoa_view_clip(const HppoaVert in[3], HppoaVert out[5])
+{
+    HppoaVert mid[4];
+    int n = hppoa_view_cut(in, 3, mid, 0.0f, 1.0f);
+    n = n < 3 ? 0 : hppoa_view_cut(mid, n, out, 640.0f, -1.0f);
+    return n < 3 ? 0 : n;
+}
+
+/* The same for a rectangle (x, width, u at both sides); 0 when nothing is left. */
+static inline int hppoa_view_clip_rect(float *x, float *w, float *u0, float *u1)
+{
+    float a = *x < 0.0f ? 0.0f : *x, b = *x + *w > 640.0f ? 640.0f : *x + *w, du = *u1 - *u0, x0 = *x, w0 = *w;
+    if (!(b > a))
+        return 0;
+    if (a != x0)
+        *u0 += du * (a - x0) / w0;
+    if (b != x0 + w0)
+        *u1 -= du * (x0 + w0 - b) / w0;
+    *x = a;
+    *w = b - a;
+    return 1;
+}
+
 /* 1 for 2D that covers the whole width and has no texture (bars, fades, dimmers, the stage's masks): it stays full. */
 static inline int hppoa_view_full_width(float x0, float x1, int textured)
 {

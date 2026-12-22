@@ -19,6 +19,8 @@
  *   glow        0x24A9C0 projects by itself: its vertices, and where it samples the frame, move to the middle rule's
  *               place, which is where the wide projection puts the same point.
  *
+ *   parked 2D   what lies beside the title's 640 wide screen is cut off there, as the Xbox's screen edge does.
+ *
  * Not done: the culls keep the 4:3 view, so objects and rooms outside it are missing at the sides (a wider cull would
  * run the visible objects' pose update 0x125A00 and write their flags, which game code reads).
  */
@@ -45,7 +47,7 @@ static int s_texture;          /* an object is drawn into a texture */
 static int s_wide_sent;        /* the GPU's projection is a widened one */
 static int s_have;             /* bit 0: s_proj, bit 1: s_const hold the game's last ones */
 static uint32_t s_proj[16], s_const[16];
-static struct { unsigned proj, kept, constant, viewport, middle, full, refraction, glow; } s_n;
+static struct { unsigned proj, kept, constant, viewport, middle, full, refraction, glow, parked; } s_n;
 
 /* The factor, taken once a frame (hppoa_view_frame): the settings menu changes the shape from another thread, and one
  * camera's two uploads must agree. */
@@ -238,13 +240,61 @@ void hppoa_view_rect(void (*gen)(void))
         if (full)
             s_n.full++;
         else {
+            float u0 = MEMF(esp + 0x1C), u1 = MEMF(esp + 0x24);
+            if (!hppoa_view_clip_rect(&x, &w, &u0, &u1))
+                x = w = 0.0f;
             put(&p, esp + 4, hppoa_view_mid(x, s));
             put(&p, esp + 12, w / s);
+            put(&p, esp + 0x1C, u0);
+            put(&p, esp + 0x24, u1);
             s_n.middle++;
         }
     }
     gen();
     hppoa_unpatch(&p);
+}
+
+/* The triangle cut at the 640 wide screen's edges and put in the middle: one call a piece, each with the title's own
+ * arguments but for the places (+4, x and y by turns) and the texture's (+0x24, u and v), the last in the title's call. */
+static void triangle_middle(void (*gen)(void), float s)
+{
+    enum { FRAME = 64 };   /* the return address and 15 arguments */
+    HppoaVert in[3], out[5];
+    uint32_t self = ecx, at = esp, k, w;
+    int n, i;
+
+    for (k = 0; k < 3; k++) {
+        in[k].x = MEMF(at + 4 + 8 * k);
+        in[k].y = MEMF(at + 8 + 8 * k);
+        in[k].u = MEMF(at + 0x24 + 8 * k);
+        in[k].v = MEMF(at + 0x28 + 8 * k);
+    }
+    n = hppoa_view_clip(in, out);
+    s_n.middle++;
+    s_n.parked += n == 0;
+    if (n == 0) {                       /* one with no area: the title's state changes stay */
+        n = 3;
+        out[0] = out[1] = out[2] = in[0];
+    }
+    for (i = 1; i + 1 < n; i++) {
+        const HppoaVert *c[3] = { &out[0], &out[i], &out[i + 1] };
+        int last = i + 2 == n;
+        if (!last) {
+            esp = at - FRAME;
+            for (w = 0; w < FRAME; w += 4)
+                MEM32(esp + w) = MEM32(at + w);
+        }
+        for (k = 0; k < 3; k++) {
+            MEMF(esp + 4 + 8 * k) = hppoa_view_mid(c[k]->x, s);
+            MEMF(esp + 8 + 8 * k) = c[k]->y;
+            MEMF(esp + 0x24 + 8 * k) = c[k]->u;
+            MEMF(esp + 0x28 + 8 * k) = c[k]->v;
+        }
+        ecx = self;
+        gen();
+        if (!last)
+            esp = at;
+    }
 }
 
 void hppoa_view_triangle(void (*gen)(void))
@@ -268,10 +318,8 @@ void hppoa_view_triangle(void (*gen)(void))
         if (full)
             s_n.full++;
         else {
-            put(&p, esp + 4, hppoa_view_mid(a, s));
-            put(&p, esp + 12, hppoa_view_mid(b, s));
-            put(&p, esp + 20, hppoa_view_mid(c, s));
-            s_n.middle++;
+            triangle_middle(gen, s);
+            return;
         }
     }
     gen();
@@ -330,8 +378,8 @@ void hppoa_view_frame(void)
     if (s_log <= 0 || ++frames % 300)
         return;
     fprintf(stderr, "[view] frame %u wide %.4f: projections %u wide %u kept, constants %u, map viewports %u, 2D %u middle "
-            "%u full, refraction %u, glow %u\n", frames, s_wide, s_n.proj, s_n.kept, s_n.constant, s_n.viewport,
-            s_n.middle, s_n.full, s_n.refraction, s_n.glow);
+            "%u full %u parked, refraction %u, glow %u\n", frames, s_wide, s_n.proj, s_n.kept, s_n.constant, s_n.viewport,
+            s_n.middle, s_n.full, s_n.parked, s_n.refraction, s_n.glow);
     memset(&s_n, 0, sizeof s_n);
 }
 
