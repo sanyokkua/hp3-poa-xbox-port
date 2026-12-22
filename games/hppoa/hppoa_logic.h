@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 sanyokkua and contributors. MIT License (see LICENSES/MIT.txt).
  *
  * hppoa_logic.h -- the game layer's pure parts (games/hppoa/tests/test_*.c): the dev tools' parsers, which movies are
- * logos, the Apt text fit, the settings overlay's pause press. */
+ * logos, the Apt text fit, the settings overlay's pause press, the step lock's rules (clock.c). */
 #ifndef HPPOA_LOGIC_H
 #define HPPOA_LOGIC_H
 #include <stdint.h>
@@ -197,6 +197,132 @@ static inline int hppoa_pause_step(HppoaPausePress *p, unsigned now, int paused)
     default:
         return 0;
     }
+}
+
+/* ---- the step lock (clock.c) ------------------------------------------------------------------------------------ */
+
+/* XAPI QueryPerformanceCounter 0x195129 (an rdtsc) has two callers in the game's frame clock wrapper 0x1A7610: its
+ * first read (the base, return 0x1A7629) and every read (return 0x1A763D; the clock tick 0x1A7450, the real-ms getter
+ * 0x1A7520, render stats and stopwatches all read through it). Those get the lock's counter; D3D's own reads (perf
+ * paths in 0x271000) keep the host's. */
+enum { HPPOA_QPC_START_RET = 0x001A7629u, HPPOA_QPC_TICK_RET = 0x001A763Du };
+static inline int hppoa_qpc_locked(uint32_t ret)
+{
+    return ret == HPPOA_QPC_START_RET || ret == HPPOA_QPC_TICK_RET;
+}
+
+/* D3D Swap 0x26A610 (flags; 0 means 5): bits 0-1 wait and flip, bit 2 starts the next frame. The frame end 0x345B0
+ * calls Swap(2) then Swap(4): one present is one Swap with flags 0 or flags & 3. */
+static inline int hppoa_swap_is_frame(uint32_t flags)
+{
+    return flags == 0 || (flags & 3u) != 0;
+}
+
+/* GetTickCount 0x195190 (KeTickCount, ms) by return address. The Tb sound layer's deadlines and expiries run on the
+ * game thread and decide which voice and cue ends when (and so the sound picks' draws): they read the lock's ms. The
+ * audio worker's 10 ms pacing (0x14EA4F) and its start (0x14EE2F) and the XAPI 100 Hz timer (init 0x222CD8, its
+ * callback 0x222BDC/0x222BF7, parked under the lock) keep the host's. */
+static inline int hppoa_tick_count_locked(uint32_t ret)
+{
+    switch (ret) {
+    case 0x0015B58Fu: case 0x0015BAFFu: case 0x0015E360u: case 0x00162694u: case 0x00162895u:
+    case 0x00163883u: case 0x0016389Fu: case 0x00163B99u: case 0x00163EA1u: case 0x00164AE4u:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+/* The load tick rule: a tick of the game clock with no counted present since the tick before (the train load spins
+ * without presenting; a loading frame ticks inside the main pass) is a frame of its own: one locked step. Without it
+ * the clock's floor (33 ms) runs the game ahead of the frozen counter and the next tick's negative step reads as the
+ * 100 ms cap (+33, +100 per pair of ticks). `swaps` is the count of counted presents so far. */
+typedef struct { int seen; unsigned swaps; } HppoaTickRule;
+static inline int hppoa_load_tick(HppoaTickRule *r, unsigned swaps)
+{
+    int load = r->seen && swaps == r->swaps;
+    r->seen = 1;
+    r->swaps = swaps;
+    return load;
+}
+
+/* The 100 Hz counters [0x3836C0] (ticks) and [0x3836C4] (the timed services' clock) under the lock: their values at
+ * the take-over plus the lock's 100 Hz count since then, so they never step back. */
+typedef struct { int based; uint32_t off0, off4; } HppoaHz;
+static inline void hppoa_hz_values(HppoaHz *h, uint32_t cur0, uint32_t cur4, uint32_t ticks, uint32_t *v0, uint32_t *v4)
+{
+    if (!h->based) {
+        h->off0 = cur0 - ticks;
+        h->off4 = cur4 - ticks;
+        h->based = 1;
+    }
+    *v0 = h->off0 + ticks;
+    *v4 = h->off4 + ticks;
+}
+
+/* A wait loop on the timed services: the same dispatch site (0x147BC0's caller, or the caller of the service+yield
+ * helper 0x1A7A70) polled again with no tick and no present between. Each poll after the first is one 100 Hz tick of
+ * the lock (the host sleeps as long), so what the loop waits for (a service due, the movie clock, a deadline) comes
+ * on the console's time. The main frame's own dispatch is never a poll. Returns 1 for a poll that advances. */
+enum { HPPOA_MAIN_DISPATCH = 0x00115D3Bu };
+typedef struct { uint32_t site; unsigned long pass; unsigned n; } HppoaSpin;
+static inline int hppoa_spin_poll(HppoaSpin *s, uint32_t site, unsigned long pass)
+{
+    if (site == HPPOA_MAIN_DISPATCH) {
+        s->site = 0;
+        return 0;
+    }
+    if (site != s->site || pass != s->pass) {
+        s->site = site;
+        s->pass = pass;
+        s->n = 1;
+        return 0;
+    }
+    s->n++;
+    return 1;
+}
+
+/* HPPOA_SEED: every generator's state at New Game's chapter start, from one value (none is seeded from time; they only
+ * drift with the draws before New Game, which a replay's menu path changes). */
+typedef struct { uint32_t crt, park_miller, tb, mt_seed, particle; } HppoaSeeds;
+static inline uint32_t hppoa_lcg_next(uint32_t x) { return x * 1664525u + 1013904223u; }
+static inline void hppoa_seed_values(uint32_t seed, HppoaSeeds *o)
+{
+    uint32_t x = seed;
+    o->crt = x;                                        /* CRT rand: any 32-bit state */
+    x = hppoa_lcg_next(x);
+    o->park_miller = (1u + x % 0x7FFFFFFEu) ^ 0x075BD924u;   /* stored XOR-masked, in [1, 2^31-2] */
+    x = hppoa_lcg_next(x);
+    o->tb = x;
+    x = hppoa_lcg_next(x);
+    o->mt_seed = x;
+    x = hppoa_lcg_next(x);
+    o->particle = x;
+}
+
+/* The script twister's seed 0x194760 (cdecl, seed): word 0 = seed | 1, then 623 words each the one before times
+ * 0x10DCD; the count [0x30B200] = 0 (the next draw refills). */
+static inline void hppoa_mt_fill(uint32_t seed, uint32_t w[624])
+{
+    int i;
+    w[0] = seed | 1u;
+    for (i = 1; i < 624; i++)
+        w[i] = w[i - 1] * 0x10DCDu;
+}
+
+/* FNV-1a over 32-bit words, skipping those that look like guest heap pointers (aligned, 0x10000-0x7FFFFFF), which
+ * follow allocations rather than state. */
+static inline uint32_t hppoa_state_hash(uint32_t h, const uint32_t *w, unsigned n)
+{
+    unsigned i, b;
+    for (i = 0; i < n; i++) {
+        uint32_t v = w[i];
+        if (v >= 0x00010000u && v < 0x08000000u && (v & 3u) == 0)
+            continue;
+        for (b = 0; b < 4; b++)
+            h = (h ^ ((v >> (8 * b)) & 0xFFu)) * 16777619u;
+    }
+    return h;
 }
 
 #endif
