@@ -275,10 +275,10 @@ static void *guest_at(uint32_t a) { return (void *)XBOX_PTR(a); }
 
 /* ---- a new pose for one picture ----
  *
- * 0x125A00 (this = object+8: object, 1) samples the object's tracks into its bones: it writes each bone's matrix and the
- * buffer 0x37A02C, nothing else (HPPOA_POSE_CHECK=1 compares). object +0xC0 -> { bones, count (16 bits) }. */
+ * 0x125A00 (this = object+8: object, 1) samples the object's tracks into its bones: it writes each bone's matrix, its
+ * "visible" byte and the buffer 0x37A02C, nothing else (HPPOA_POSE_CHECK=1 compares). object +0xC0 -> { bones, count (16 bits) }. */
 #define POSE_BUFFER 0x0037A02Cu
-#define POSE_BUFFER_BYTES 0x40DCu   /* up to 0x37E108, a set of flags made once at the start */
+#define POSE_BUFFER_BYTES 0x41D8u   /* up to 0x37E204: behind the buffer, words of the tracks' decoders */
 
 static struct {
     uint32_t bone[HPPOA_BONES], n;
@@ -370,7 +370,7 @@ static int pose_check(void)
 /* The pose of this moment for an object only the wide view sees; 0: it cannot be put back, so it is not drawn. */
 static int side_pose(uint32_t obj)
 {
-    uint32_t list = MEM32(obj + 0xC0), sp = esp;
+    uint32_t list = MEM32(obj + 0xC0), sp = esp, frame = g_ebp, seh = g_seh_ebp;
 
     s_pose.n = list ? MEM16(list + 4) : 0;
     if (!s_pose.n)
@@ -389,6 +389,8 @@ static int side_pose(uint32_t obj)
         PUSH32(esp, 0x00036711u);
         sub_00125A00();
         esp = sp;
+        g_ebp = frame;
+        g_seh_ebp = seh;
     }
     if (pose_check())
         check_end("pose", obj, 1);
@@ -454,7 +456,8 @@ void hppoa_view_object(void (*gen)(void))
     ecx = obj;
     gen();
     side_pose_end(obj);
-    MEM32(obj + 0xB8) &= ~0x200000u;
+    /* "seen" goes, and bit 2, which only a draw takes away, is as the 4:3 view leaves it */
+    MEM32(obj + 0xB8) = (MEM32(obj + 0xB8) & ~0x200002u) | (flags & 2u);
     MEM32(obj + 0x11C) = result;
 }
 
