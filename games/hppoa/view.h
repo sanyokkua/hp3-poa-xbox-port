@@ -11,6 +11,7 @@ void hppoa_view_constant(void (*gen)(void));     /* 0x266BD0 */
 void hppoa_view_projection(uint32_t ret);        /* before 0x2F520 */
 void hppoa_view_viewport(void (*gen)(void));     /* 0x267DB0 */
 void hppoa_view_texture(int on);                 /* after 0x52FA0 (1, with a target) and 0x52FE0 (0) */
+void hppoa_view_clear(void (*gen)(void));        /* 0x269050 */
 void hppoa_view_rect(void (*gen)(void));         /* 0x32010 */
 void hppoa_view_triangle(void (*gen)(void));     /* 0x32270 */
 void hppoa_view_nodes(void (*gen)(void));        /* 0x41FD0 */

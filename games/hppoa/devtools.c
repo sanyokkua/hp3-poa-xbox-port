@@ -25,6 +25,8 @@
  *                           with 0x6A300 (thiscall: name, &handle), and the handle runs through the VM 0x1B8C70 with
  *                           0x1B88D0 (thiscall: handle, 0). Until the module is there it is tried again each tick for
  *                           10 s of game time.
+ *   HPPOA_PAD_MENU=<ms>:<start|a>:<ms>,…  presses before the first level, by the game's own clock (RECOMP_PAD_SCRIPT's
+ *                           times are the host's: a press falls a frame earlier or later, and with it the whole run).
  *   HPPOA_SCRIPT_NAMES=<ms>  at that game time list the current module's script functions (for HPPOA_CALL).
  */
 #define RECOMP_GENERATED_CODE 1   /* the register names (eax, esp, ...) */
@@ -33,6 +35,7 @@
 #include <string.h>
 #include <time.h>
 #include "recomp_funcs.h"
+#include "common/steplock.h"
 #include "devtools.h"
 #include "guest.h"
 #include "hppoa_logic.h"
@@ -351,4 +354,23 @@ void hppoa_dev_tick(void)
     setpos_tick(now);
     names_tick(now);
     call_tick(now);
+}
+
+/* ---- HPPOA_PAD_MENU ------------------------------------------------------------------------------------------- */
+
+void hppoa_dev_menu_pad(uint32_t state)
+{
+    static const char *list;
+    int button;
+
+    if (!list && !(list = getenv("HPPOA_PAD_MENU")))
+        list = "";
+    if (!*list || sl_race_steps() >= 0)
+        return;
+    button = hppoa_menu_press(list, MEM32(HPPOA_GAME_MS));
+    memset((void *)XBOX_PTR(state + 4), 0, 18);
+    if (button == 's')
+        MEM16(state + 4) = 0x10;
+    else if (button == 'a')
+        MEM8(state + 6) = 255;
 }

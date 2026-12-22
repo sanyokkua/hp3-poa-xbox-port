@@ -13,8 +13,8 @@
  *   viewport    one narrower than the screen is the map's (0x23D30): squeezed into the 4:3 middle, its projection as is.
  *   texture     0x52FA0..0x52FE0 draws an object into a texture with the projection in force: the game's own is sent
  *               again for it, and the wide one after it.
- *   2D          0x32010 / 0x32270 in 640x480: into the 4:3 middle; plain full-width shapes and the
- *               cutscenes' bars stay full.
+ *   2D          0x32010 / 0x32270 in 640x480: into the 4:3 middle; plain full-width shapes, the cutscenes' bars and
+ *               the parchment bars of the menus and the loading screen stay full, with a black clear beside the picture.
  *   refraction  0x30B40 finds its place in the frame's copy with renderer +0x210 (view x projection): x column.
  *   glow        0x24A9C0 projects by itself: its vertices, and where it samples the frame, move to the middle rule's
  *               place, which is where the wide projection puts the same point.
@@ -22,7 +22,8 @@
  *   sides       the game's culls test against the 4:3 view x projection. Widened for drawing only: the test of an object's
  *               pieces inside the draw walk 0x41FD0; the test of a whole object, repeated by its draw step 0x2C950 with
  *               its two result words put back; the walk through the doors 0x52020, whose matrix 0x2FAA78 is its own.
- *               HPPOA_VIEW_SIDES=<sum of 1 pieces, 2 objects, 4 doors> takes them one by one (default 7).
+ *               HPPOA_VIEW_SIDES=<sum of 1 pieces, 2 objects, 4 doors> takes them one by one (default 7);
+ *               8 (being tried): objects with a pose too, in the pose the 4:3 view last gave them.
  *   parked 2D   what lies beside the title's 640 wide screen is cut off there, as the Xbox's screen edge does.
  *
  * Not done: an object with a pose (a character) outside the 4:3 view stays missing at the sides: the pose update 0x125A00
@@ -50,6 +51,8 @@ extern void sub_00266BD0_gen(void);
 #define DOOR_VIEW_PROJ 0x002FAA78u /* the same for the walk through the doors, built at its start */
 #define RENDERER 0x0030F948u   /* the renderer; +8 the screen's width in pixels */
 
+static int s_log = -1;         /* HPPOA_VIEW_LOG: 1 counts, 2 also each shape that is nearly as wide as the screen */
+static unsigned s_frames, s_parchment = 0u - 100u;   /* presents; the one a parchment bar was last drawn in */
 static int s_inset;            /* the viewport is the map's */
 static int s_texture;          /* an object is drawn into a texture */
 static int s_wide_sent;        /* the GPU's projection is a widened one */
@@ -246,14 +249,38 @@ void hppoa_view_nodes(void (*gen)(void))
 }
 
 /* +0x0C the pose (0x125A00 does nothing without it), +0xB8 the flags, +0xD8 the node, +0x11C the test's result */
+/* HPPOA_VIEW_LOG: an object with a pose that only the wide view sees; a line each time it comes back to the sides. */
+static void log_posed(uint32_t obj, uint32_t pose, uint32_t flags)
+{
+    static struct { uint32_t obj, frame; } seen[64];
+    static unsigned next;
+    unsigned k;
+    uint32_t node = MEM32(obj + 0xD8);
+
+    if (s_log <= 0)
+        return;
+    for (k = 0; k < 64 && seen[k].obj != obj; k++)
+        ;
+    if (k == 64) {
+        k = next++ % 64;
+        seen[k].obj = obj;
+        seen[k].frame = 0;
+    }
+    if (!seen[k].frame || s_frames - seen[k].frame > 30)
+        fprintf(stderr, "[view] step %ld: posed object %08X at the side: pose %08X flags %08X node %08X at %.1f %.1f %.1f, "
+                "anim %08X, %s\n", (long)sl_race_steps() - 1, obj, pose, flags, node, MEMF(node + 0x40), MEMF(node + 0x44),
+                MEMF(node + 0x48), MEM32(obj + 0x4C), sides(8) ? "drawn" : "left out");
+    seen[k].frame = s_frames;
+}
+
 void hppoa_view_object(void (*gen)(void))
 {
-    uint32_t obj = ecx, flags = MEM32(obj + 0xB8), result = MEM32(obj + 0x11C);
+    uint32_t obj = ecx, flags = MEM32(obj + 0xB8), result = MEM32(obj + 0x11C), pose = MEM32(obj + 0x0C);
     HppoaPatches p = { 0 };
     float s;
 
     if (!s_wide_sent || (s = wide()) == 1.0f || !sides(2) ||
-        !hppoa_view_retest(flags, MEM32(obj + 0xD8), MEM32(obj + 0x0C))) {
+        !hppoa_view_retest(flags, MEM32(obj + 0xD8), pose, sides(8) || s_log > 0)) {
         gen();
         return;
     }
@@ -262,6 +289,11 @@ void hppoa_view_object(void (*gen)(void))
     sub_0002B040();
     hppoa_unpatch(&p);
     MEM32(obj + 0xB8) = flags | (MEM32(obj + 0xB8) & 0x200000u);   /* only "seen": it marks the object tested as well */
+    if (pose && (MEM32(obj + 0xB8) & 0x200000u)) {
+        log_posed(obj, pose, flags);
+        if (!sides(8))
+            MEM32(obj + 0xB8) = flags;
+    }
     s_n.objects += (MEM32(obj + 0xB8) & 0x200000u) != 0;
     ecx = obj;
     gen();
@@ -281,13 +313,11 @@ void hppoa_view_portals(void (*gen)(void))
 
 /* ---- 2D ---------------------------------------------------------------------------------------------------------- */
 
-static int s_log = -1;         /* HPPOA_VIEW_LOG: 1 counts, 2 also each shape that is nearly as wide as the screen */
-
 static void log_wide_shape(uint32_t ret, uint32_t args, float x0, float x1, uint32_t texture, int full)
 {
     static uint32_t seen[256];
     static unsigned n;
-    uint32_t h = ret ^ (uint32_t)(int)x0 * 31u ^ (uint32_t)(int)x1 * 131u ^ texture * 7u ^ MEM32(args + 4) * 13u;
+    uint32_t mode = MEM32(SCREEN_MODE), h = ret ^ mode * 1009u ^ (uint32_t)(int)x0 * 31u ^ (uint32_t)(int)x1 * 131u ^ texture * 7u ^ MEM32(args + 4) * 13u;
     unsigned k;
     if (s_log != 2 || x1 - x0 <= 500.0f || n == 256)
         return;
@@ -295,11 +325,29 @@ static void log_wide_shape(uint32_t ret, uint32_t args, float x0, float x1, uint
         if (seen[k] == h)
             return;
     seen[n++] = h;
-    fprintf(stderr, "[view] 2D from %08X: x %.2f..%.2f texture %08X: %s; args", ret, x0, x1, texture,
+    fprintf(stderr, "[view] frame %u screen %u load %u ", s_frames, mode, MEM8(0x00310141u));
+    fprintf(stderr, "2D from %08X: x %.2f..%.2f texture %08X: %s; args", ret, x0, x1, texture,
             full ? "full" : "middle");
     for (k = 0; k < 14; k++)
         fprintf(stderr, " %08X", MEM32(args + 4u * k));
     fprintf(stderr, "\n");
+}
+
+/* D3D Clear (stdcall: count, rectangles, flags, colour, z, stencil). The title's frame clears from 0x314xx (0x31505). */
+void hppoa_view_clear(void (*gen)(void))
+{
+    HppoaPatches p = { 0 };
+    static uint32_t last;
+    uint32_t h = MEM32(esp) ^ MEM32(esp + 16) * 31u ^ MEM32(SCREEN_MODE) * 1009u;
+    if (s_log == 2 && (MEM32(esp + 12) & 0xF0u) && h != last) {
+        last = h;
+        fprintf(stderr, "[view] frame %u screen %u load %u clear from %08X: colour %08X flags %X rects %u\n", s_frames,
+                MEM32(SCREEN_MODE), MEM8(0x00310141u), MEM32(esp), MEM32(esp + 16), MEM32(esp + 12), MEM32(esp + 4));
+    }
+    if (MEM32(esp) == 0x00031505u && wide() != 1.0f)
+        hppoa_patch(&p, &MEM32(esp + 16), hppoa_view_clear_colour(MEM32(esp + 16), MEM32(SCREEN_MODE), s_frames - s_parchment));
+    gen();
+    hppoa_unpatch(&p);
 }
 
 void hppoa_view_rect(void (*gen)(void))
@@ -387,7 +435,9 @@ void hppoa_view_triangle(void (*gen)(void))
         float top = d < e ? d : e, bottom = d < e ? e : d;
         top = f < top ? f : top;
         bottom = f > bottom ? f : bottom;
-        full = hppoa_view_full_width(lo, hi, MEM32(esp + 32) != 0) ||
+        if ((full = hppoa_view_parchment(lo, hi, top, bottom)))
+            s_parchment = s_frames;
+        full = full || hppoa_view_full_width(lo, hi, MEM32(esp + 32) != 0) ||
                hppoa_view_bar(lo, hi, top, bottom, MEM32(SCREEN_MODE));
         log_wide_shape(MEM32(esp), esp + 4, lo, hi, MEM32(esp + 32), full);
         if (full)
@@ -473,17 +523,16 @@ void hppoa_view_motion(uint32_t flags)
 
 void hppoa_view_frame(void)
 {
-    static unsigned frames;
-
+    s_frames++;
     s_wide = hppoa_view_wide(xbox_video_aspect());
     if (s_log < 0) {
         const char *v = getenv("HPPOA_VIEW_LOG");
         s_log = v ? atoi(v) : 0;
     }
-    if (s_log <= 0 || ++frames % 300)
+    if (s_log <= 0 || s_frames % 300)
         return;
     fprintf(stderr, "[view] frame %u wide %.4f: projections %u wide %u kept, constants %u, map viewports %u, 2D %u middle "
-            "%u full %u parked, refraction %u, glow %u, side objects %u\n", frames, s_wide, s_n.proj, s_n.kept, s_n.constant, s_n.viewport,
+            "%u full %u parked, refraction %u, glow %u, side objects %u\n", s_frames, s_wide, s_n.proj, s_n.kept, s_n.constant, s_n.viewport,
             s_n.middle, s_n.full, s_n.parked, s_n.refraction, s_n.glow, s_n.objects);
     memset(&s_n, 0, sizeof s_n);
 }

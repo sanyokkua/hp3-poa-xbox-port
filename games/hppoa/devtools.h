@@ -11,5 +11,6 @@
 int hppoa_dev_any(void);                   /* any dev switch set (read once) */
 void hppoa_dev_chapter_start(void);        /* at the chapter start 0x115390's entry: HPPOA_START_CHAPTER */
 void hppoa_dev_tick(void);                 /* after the task runner's clock tick: the timed tools */
+void hppoa_dev_menu_pad(uint32_t state);   /* before the pad tools see a pad 1 read: HPPOA_PAD_MENU */
 void hppoa_dev_screen(uint32_t name_va);   /* after SetTraceControlMode 0x20220: HPPOA_CUTSCENE_LOG */
 #endif

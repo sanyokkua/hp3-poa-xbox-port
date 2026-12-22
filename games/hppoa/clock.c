@@ -865,6 +865,7 @@ static uint32_t s_pad[4];   /* XINPUT_STATE: digital buttons, left stick, analog
 
 void hppoa_pad_state(uint32_t state)
 {
+    hppoa_dev_menu_pad(state);
     sl_pad_state(state);
     s_pad[0] = MEM16(state + 4);
     s_pad[1] = MEM32(state + 14);

@@ -71,7 +71,14 @@ static void test_bars(void)
     CHECK(hppoa_view_bar(0.0f, 640.0f, 371.5f, 481.5f, 11));
     CHECK(hppoa_view_bar(-0.31f, 640.31f, 0.7f, 58.7f, 8));     /* sliding in */
     CHECK(hppoa_view_bar(0.0f, 640.0f, 0.0f, 58.0f, 7));
-    CHECK(!hppoa_view_bar(0.0f, 640.0f, 0.0f, 73.0f, 6));       /* the front end's: with its menu, in the middle */
+    CHECK(!hppoa_view_bar(0.0f, 640.0f, 0.0f, 73.0f, 6));       /* the menus' parchment: hppoa_view_parchment */
+    CHECK(hppoa_view_parchment(0.0f, 640.0f, 0.0f, 73.0f));
+    CHECK(hppoa_view_parchment(0.0f, 640.0f, -30.0f, 43.0f));               /* sliding in */
+    CHECK(!hppoa_view_parchment(20.0f, 620.0f, 0.0f, 73.0f) && !hppoa_view_parchment(0.0f, 640.0f, 0.0f, 480.0f));
+    CHECK(hppoa_view_parchment(0.0f, 640.0f, 407.0f, 480.0f) && !hppoa_view_parchment(0.0f, 640.0f, 0.0f, 58.0f));
+    CHECK(hppoa_view_clear_colour(0xFF2A303Eu, 10, 999) == 0xFF000000u);
+    CHECK(hppoa_view_clear_colour(0xFF2A303Eu, 11, 1) == 0xFF000000u);
+    CHECK(hppoa_view_clear_colour(0xFF2A303Eu, 11, 3) == 0xFF2A303Eu);      /* play */
     CHECK(!hppoa_view_bar(0.0f, 640.0f, 0.0f, 480.0f, 11));     /* a whole picture */
     CHECK(!hppoa_view_bar(0.0f, 640.0f, 200.0f, 260.0f, 8));    /* a band across the middle */
     CHECK(!hppoa_view_bar(20.0f, 620.0f, 0.0f, 58.0f, 11));
@@ -134,10 +141,13 @@ static void test_clip(void)
 
 static void test_sides(void)
 {
-    CHECK(hppoa_view_retest(0x80u, 0x80001000u, 0));
-    CHECK(!hppoa_view_retest(0x200080u, 0x80001000u, 0));   /* the 4:3 view sees it: drawn as it is */
-    CHECK(!hppoa_view_retest(0x80u, 0, 0));
-    CHECK(!hppoa_view_retest(0x80u, 0x80001000u, 0x80002000u));   /* a character */
+    CHECK(hppoa_view_retest(0x80u, 0x80001000u, 0, 0));
+    CHECK(!hppoa_view_retest(0x200080u, 0x80001000u, 0, 0));   /* the 4:3 view sees it: drawn as it is */
+    CHECK(!hppoa_view_retest(0x80u, 0, 0, 0));
+    CHECK(!hppoa_view_retest(0x80u, 0x80001000u, 0x80002000u, 0));   /* a character */
+    CHECK(hppoa_view_retest(0x80u, 0x80001000u, 0x80002000u, 1));
+    CHECK(!hppoa_view_retest(0x200080u, 0x80001000u, 0x80002000u, 1));
+    CHECK(!hppoa_view_retest(0x80u, 0, 0x80002000u, 1));
 }
 
 int main(void)

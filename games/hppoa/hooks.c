@@ -327,6 +327,10 @@ void sub_00032010(void) { hppoa_view_rect(sub_00032010_gen); }
 extern void sub_00032270_gen(void);
 void sub_00032270(void) { hppoa_view_triangle(sub_00032270_gen); }
 
+/* D3D Clear (stdcall, 6 arguments; ret 24). */
+extern void sub_00269050_gen(void);
+void sub_00269050(void) { hppoa_view_clear(sub_00269050_gen); }
+
 /* What is drawn at the sides: an object's pieces (thiscall: world matrix*, the parent's result; ret 8), an object
  * (thiscall: draw flags; ret 4) and the matrix of the walk through the doors (cdecl, no arguments). */
 extern void sub_00041FD0_gen(void);

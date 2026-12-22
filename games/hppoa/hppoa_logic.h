@@ -505,11 +505,11 @@ static inline int hppoa_view_clip_rect(float *x, float *w, float *u0, float *u1)
 }
 
 /* 1 when the draw step may repeat the 4:3 view's test of a whole object with the wide one: the object is outside the 4:3
- * view (bit 0x200000 of its flags clear), has a box to test, and has no pose (an object with one gets its pose only when
- * the 4:3 view sees it, and that is game state). */
-static inline int hppoa_view_retest(uint32_t flags, uint32_t node, uint32_t pose)
+ * view (bit 0x200000 of its flags clear) and has a box to test. One with a pose (doors, chests, characters) gets a new pose
+ * only when the 4:3 view sees it, and that is game state: posed = 1 takes those too, in the pose they last had. */
+static inline int hppoa_view_retest(uint32_t flags, uint32_t node, uint32_t pose, int posed)
 {
-    return !(flags & 0x200000u) && node && !pose;
+    return !(flags & 0x200000u) && node && (!pose || posed);
 }
 
 /* 1 for 2D that covers the whole width and has no texture (bars, fades, dimmers, the stage's masks): it stays full. */
@@ -517,6 +517,20 @@ static inline int hppoa_view_full_width(float x0, float x1, int textured)
 {
     float lo = x0 < x1 ? x0 : x1, hi = x0 < x1 ? x1 : x0;
     return !textured && lo <= 0.5f && hi >= 639.5f;
+}
+
+/* 1 for one of the parchment bars of the menus and the loading screen (0..73 and 407..480): they go the full width on
+ * every screen (the owner's choice), the picture between them stays in the middle. */
+static inline int hppoa_view_parchment(float x0, float x1, float y0, float y1)
+{
+    return x0 <= 0.5f && x1 >= 639.5f && y1 - y0 > 72.5f && y1 - y0 < 73.5f && (y0 <= 0.5f || y1 >= 479.5f);
+}
+
+/* The colour the title clears the picture to, at a wide shape: black under a loading screen, whose sides would show the
+ * level's own (the title's screen covers it). since: frames since a parchment bar was drawn over a level's screen. */
+static inline uint32_t hppoa_view_clear_colour(uint32_t colour, uint32_t screen, unsigned since)
+{
+    return screen == 10 || since <= 2 ? 0xFF000000u : colour;
 }
 
 /* 1 for one of the black bars above and below a cutscene, which Apt draws with a texture: full width, short, at the top
@@ -623,6 +637,26 @@ static inline int hppoa_skip_present(HppoaSkip *k, uint32_t flags, uint64_t now_
             k->shown_us = now_us;
     }
     return k->left_out;
+}
+
+/* The first letter of the button a list "ms:button:hold,…" holds down at this time, 0 for none. */
+static inline int hppoa_menu_press(const char *p, uint32_t now)
+{
+    while (*p) {
+        char *end;
+        unsigned long at = strtoul(p, &end, 10), hold;
+        int button;
+        if (*end != ':')
+            return 0;
+        button = end[1];
+        if (!(p = strchr(end + 1, ':')))
+            return 0;
+        hold = strtoul(p + 1, &end, 10);
+        if (now >= at && now - at < hold)
+            return button;
+        p = *end == ',' ? end + 1 : "";
+    }
+    return 0;
 }
 
 #endif

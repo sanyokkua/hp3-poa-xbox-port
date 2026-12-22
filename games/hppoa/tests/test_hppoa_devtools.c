@@ -45,6 +45,11 @@ int main(void)
     CHECK(hppoa_parse_pokes("1=1,2=2,3=3,4=4,5=5", pk, 4) == 4);  /* at most max */
     CHECK(hppoa_parse_pokes("zz=1", pk, 4) == 0);
     CHECK(hppoa_parse_pokes(NULL, pk, 4) == 0);
+    CHECK(hppoa_menu_press("2500:start:200,5000:a:200", 2499) == 0);
+    CHECK(hppoa_menu_press("2500:start:200,5000:a:200", 2500) == 's');
+    CHECK(hppoa_menu_press("2500:start:200,5000:a:200", 2700) == 0);
+    CHECK(hppoa_menu_press("2500:start:200,5000:a:200", 5199) == 'a');
+    CHECK(hppoa_menu_press("2500:start", 2500) == 0 && hppoa_menu_press("", 0) == 0);
 
     /* HPPOA_CALL=<game ms>:<name>[,...] */
     CHECK(hppoa_parse_calls("70000:Cutscene_DinerCarMalfoyAttacks", calls, 3) == 1 && calls[0].ms == 70000u &&
