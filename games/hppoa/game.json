@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "hppoa",
+  "title": "Harry Potter Prisoner of Azkaban",
+  "disc": "Harry Potter and the Prisoner of Azkaban (USA)",
+  "prefix": "HPPOA",
+  "bundle_id": "io.github.sanyokkua.hppoa",
+  "ready": true,
+  "not_ready_message": "",
+  "xbe": {
+    "title_id": "0x4541004C",
+    "sections": [
+      [".text", 2440292, "f76df48bd188016af7b680c4670fb57bb7a91025"],
+      ["D3D", 66216, "395bdf9d4ab0f257a2412ab9590700883d53254a"],
+      ["D3DX", 117312, "606f7bfe268dbe763eae38a0a232bbf82426f9fd"],
+      ["XGRPH", 132564, "29117ca106948b305fbda79c34432d108bb80c1b"],
+      ["DSOUND", 36812, "e721f55dc3f5bec7c9a024b9d6c9e919c3288f61"],
+      ["XPP", 32392, "538c3a92f9fec05201780601ab01d968f7bbd560"],
+      [".rdata", 202516, "8559ae1bb0dcfe2d9f9acbf20d17b37ea8b848cd"],
+      [".data", 86364, "a20e617cb50dc01d89439f203f8e750eeb42f019"],
+      ["DOLBY", 29036, "c8c9142dccbd31bdca9a2d94e0acc47c2048d615"],
+      ["$$XTINFO", 598, "0e87602c0cb073f348728addcd4254615379213c"],
+      ["$$XTIMAGE", 10240, "685fb8f95e63c8cb8ee7462d89fb4e2a815bcd50"],
+      ["$$XSIMAGE", 4096, "40b0b8b3f4a3716f67b88668de860a8f5c05b466"],
+      [".XTLID", 1304, "046db41cee1ae83be488fc4323b60eb17adce3ae"]
+    ]
+  },
+  "copy": [
+    "default.xbe",
+    "filesys.dat",
+    "runtime.cfg",
+    "data"
+  ],
+  "space_needed_mb": 2300
+}
