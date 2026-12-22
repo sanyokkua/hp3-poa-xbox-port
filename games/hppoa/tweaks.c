@@ -21,7 +21,7 @@
 #include "hppoa_logic.h"
 #include "tweaks.h"
 
-#define MOVIE_PLAYER 0x00364120u
+#define ACTIVE_MAD_PLAYER_SLOT 0x00364120u
 
 static int env_on(const char *name)
 {
@@ -48,7 +48,7 @@ void hppoa_movie_started(uint32_t name_va, int started)
     if (!skip_logos_on() || !started || name_va < 0x10000u)
         return;
     name = (const char *)XBOX_PTR(name_va);
-    if (!hppoa_logo_movie(name) || !MEM32(MOVIE_PLAYER))
+    if (!hppoa_logo_movie(name) || !MEM32(ACTIVE_MAD_PLAYER_SLOT))
         return;
     snprintf(s_logo_name, sizeof s_logo_name, "%.15s", name);
     s_logo_live = 1;
