@@ -568,9 +568,9 @@ static inline void hppoa_unpatch(HppoaPatches *p)
  * A scene is a cutscene (the manager 0x365EA8's active object, +0x8C) or a level script with the bars up (screen
  * widescreen, 11, no cutscene object); only on the play screens (ig 8, widescreen 11) and not paused. */
 enum { HPPOA_SCREEN_IG = 8, HPPOA_SCREEN_BARS = 11, HPPOA_SKIP_BUTTONS = 0x0030 /* Start, Back */,
-       HPPOA_SKIP_SHOW_EVERY = 8, HPPOA_SKIP_MAX_MS = 600000 };
+       HPPOA_SKIP_SHOW_US = 36000, HPPOA_SKIP_MAX_MS = 600000 };
 typedef struct { uint32_t screen, paused, cut, name /* a hash of its package name */, cut_ms, game_ms; } HppoaScene;
-typedef struct { int on, frames, left_out; uint32_t held, hidden; HppoaScene at; } HppoaSkip;
+typedef struct { int on, left_out; uint32_t held, hidden; uint64_t shown_us; HppoaScene at; } HppoaSkip;
 
 static inline int hppoa_scene_skippable(const HppoaScene *s)
 {
@@ -589,7 +589,6 @@ static inline uint32_t hppoa_skip_press(HppoaSkip *k, int enabled, const HppoaSc
     if (enabled && fresh && (k->on || hppoa_scene_skippable(now))) {
         if (!k->on) {
             k->on = 1;
-            k->frames = 0;
             k->at = *now;
         }
         k->hidden |= fresh;
@@ -612,12 +611,17 @@ static inline int hppoa_skip_ended(HppoaSkip *k, const HppoaScene *now)
     return 1;
 }
 
-/* D3D Swap (flags) while skipping: 1 = leave it out. One frame in HPPOA_SKIP_SHOW_EVERY is shown (at 60 fps one in
- * twice as many); the frame's second Swap (4) goes with its first. */
-static inline int hppoa_skip_present(HppoaSkip *k, uint32_t flags, int at60)
+/* D3D Swap (flags) at the host's time now_us while skipping: 1 = leave it out. A picture is shown once SHOW_US have
+ * passed, however long a step takes; the frame's second Swap (4) goes with its first. SHOW_US is more than the 33.3 ms
+ * a picture takes on the display: with less, each one waits for the one before, the waits add up until every step is
+ * due, and the scene runs at its normal speed. */
+static inline int hppoa_skip_present(HppoaSkip *k, uint32_t flags, uint64_t now_us)
 {
-    if (hppoa_swap_is_frame(flags))
-        k->left_out = k->on && ++k->frames % (HPPOA_SKIP_SHOW_EVERY << (at60 != 0)) != 0;
+    if (hppoa_swap_is_frame(flags)) {
+        k->left_out = k->on && now_us - k->shown_us < HPPOA_SKIP_SHOW_US;
+        if (!k->left_out)
+            k->shown_us = now_us;
+    }
     return k->left_out;
 }
 

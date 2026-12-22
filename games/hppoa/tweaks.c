@@ -20,6 +20,7 @@
 #define RECOMP_GENERATED_CODE 1   /* the register names (eax, esp, ...) */
 #include <stdio.h>
 #include <stdlib.h>
+#include <time.h>
 #include "recomp_funcs.h"
 #include "common/steplock.h"
 #include "clock.h"
@@ -144,7 +145,8 @@ void hppoa_skip_tick(void)
 
 int hppoa_skip_swap(uint32_t flags)
 {
-    if (!hppoa_on_game_thread() || (!s_fast && !s_skip.left_out) || !hppoa_skip_present(&s_skip, flags, sl_fps60 == 1))
+    if (!hppoa_on_game_thread() || (!s_fast && !s_skip.left_out) ||
+        !hppoa_skip_present(&s_skip, flags, clock_gettime_nsec_np(CLOCK_UPTIME_RAW) / 1000))
         return 0;
     eax = MEM32(MEM32(D3D_DEVICE) + 0x2478u);   /* Swap's answer: the device's swap count */
     return 1;

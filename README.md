@@ -47,8 +47,8 @@ M1 Pro, with sound. Saving and loading work.
   - **It feels less smooth and slower to react than Chamber of Secrets or Sorcerer's Stone**, also at a steady 30 fps. This game
     runs at 30 fps, as on the Xbox; those run at 60. The delay from the pad to the picture is being looked into.
   - **60 fps (Tweaks) is experimental and changes the game;** it is off by default and not fully checked.
-  - **Loading screens** run at 20 pictures a second by the game's own design. **Skipping a cutscene** also drops the frame
-    rate until the scene has ended.
+  - **Loading screens** run at 20 pictures a second by the game's own design. **Skipping a cutscene** plays the
+    rest of it about seven times as fast, at about 27 pictures a second.
   - **Picture 16:9 and Screen are experimental:** a character at the far left or right edge can appear late when the camera
     turns. 4:3 is not affected.
 - Apple Silicon and **macOS 15 or newer** only, and only the **Xbox USA disc** (the PAL edition is not supported).

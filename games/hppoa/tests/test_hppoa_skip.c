@@ -106,26 +106,46 @@ static void test_end(void)
     CHECK(hppoa_skip_ended(&k, &s));
 }
 
+/* Four host seconds of steps of step_us, a shown picture waiting for its display slot 33.3 ms after the one before.
+ * Pictures and steps a second. (The game's waits come a step later and add up: this model does not show that.) */
+static int shown_a_second(uint64_t step_us, int *steps)
+{
+    HppoaSkip k = { .on = 1 };
+    uint64_t t = 5000000, slot = 0;
+    int shown = 0, n;
+    for (n = 0; t < 9000000; n++) {
+        int out;
+        t += step_us;
+        out = hppoa_skip_present(&k, 2, t);
+        CHECK(hppoa_skip_present(&k, 4, t) == out);                        /* the frame's second Swap goes with it */
+        if (!out) {
+            slot = slot + 33333 > t ? slot + 33333 : t;
+            t = slot;
+            shown++;
+        }
+    }
+    *steps = n / 4;
+    return shown / 4;
+}
+
 static void test_presents(void)
 {
     HppoaSkip k = {0};
-    int n, shown = 0;
-    CHECK(!hppoa_skip_present(&k, 2, 0) && !hppoa_skip_present(&k, 4, 0));        /* not skipping: every present */
+    int n, steps;
+    CHECK(!hppoa_skip_present(&k, 2, 1) && !hppoa_skip_present(&k, 4, 2));  /* not skipping: every present */
+    CHECK(HPPOA_SKIP_SHOW_US > 33334);                                      /* a measured 30000 ended the fast run */
+    n = shown_a_second(4000, &steps);                                       /* light steps: a steady picture, */
+    CHECK(n >= 25 && n <= 30 && steps >= 230);                              /* and the scene still runs fast */
+    n = shown_a_second(10000, &steps);                                      /* heavy ones too, not one step in eight */
+    CHECK(n >= 24 && n <= 30 && steps >= 90);
+    n = shown_a_second(50000, &steps);                                      /* slower than that: every step */
+    CHECK(n == 20);
     k.on = 1;
-    for (n = 0; n < 80; n++) {
-        int out = hppoa_skip_present(&k, 2, 0);
-        CHECK(hppoa_skip_present(&k, 4, 0) == out);                            /* the frame's second Swap goes with it */
-        shown += !out;
-    }
-    CHECK(shown == 80 / HPPOA_SKIP_SHOW_EVERY);
-    CHECK(hppoa_skip_present(&k, 2, 0) == 1);
+    CHECK(!hppoa_skip_present(&k, 2, 1000000));
+    CHECK(hppoa_skip_present(&k, 2, 1001000));
     k.on = 0;                                                               /* the end between the two Swaps of a frame */
-    CHECK(hppoa_skip_present(&k, 4, 0) == 1);
-    CHECK(!hppoa_skip_present(&k, 2, 0) && !hppoa_skip_present(&k, 4, 0));
-    k = (HppoaSkip){ .on = 1 };                                             /* at 60 fps: as many pictures a game second */
-    for (n = shown = 0; n < 160; n++)
-        shown += !hppoa_skip_present(&k, 2, 1);
-    CHECK(shown == 80 / HPPOA_SKIP_SHOW_EVERY);
+    CHECK(hppoa_skip_present(&k, 4, 1001100) == 1);
+    CHECK(!hppoa_skip_present(&k, 2, 1002000) && !hppoa_skip_present(&k, 4, 1002100));
 }
 
 int main(void)
