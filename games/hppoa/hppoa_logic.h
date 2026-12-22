@@ -254,9 +254,9 @@ static inline void hppoa_tick_done(HppoaTickRule *r, uint64_t now_u)
 }
 
 /* A frame in lock units: the NTSC vblanks a present asks for, two as the game has it, one with the 60 fps row on. */
-static inline uint64_t hppoa_frame_units(int fps60)
+static inline uint64_t hppoa_frame_units(int at60)
 {
-    return fps60 ? 1001 : 2 * 1001;
+    return at60 ? 1001 : 2 * 1001;
 }
 
 /* The 60 fps row: D3D's present word (a flag and the vblanks a present waits: 2) and the clock's floor (33 ms) with the
@@ -551,10 +551,10 @@ static inline int hppoa_skip_ended(HppoaSkip *k, const HppoaScene *now)
 
 /* D3D Swap (flags) while skipping: 1 = leave it out. One frame in HPPOA_SKIP_SHOW_EVERY is shown (at 60 fps one in
  * twice as many); the frame's second Swap (4) goes with its first. */
-static inline int hppoa_skip_present(HppoaSkip *k, uint32_t flags, int fps60)
+static inline int hppoa_skip_present(HppoaSkip *k, uint32_t flags, int at60)
 {
     if (hppoa_swap_is_frame(flags))
-        k->left_out = k->on && ++k->frames % (HPPOA_SKIP_SHOW_EVERY << (fps60 != 0)) != 0;
+        k->left_out = k->on && ++k->frames % (HPPOA_SKIP_SHOW_EVERY << (at60 != 0)) != 0;
     return k->left_out;
 }
 

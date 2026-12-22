@@ -85,7 +85,7 @@ void xa2_pause(int on);      /* 0: the output runs, with its queue emptied */
 static HppoaSkip s_skip;
 static int s_fast;           /* the host's side is on (from the tick after the press) */
 
-static int skip_cutscenes_on(void)
+static int skip_row_on(void)
 {
     if (hppoa_skip_cutscenes < 0)
         hppoa_skip_cutscenes = env_on("HPPOA_SKIP_CUTSCENES");
@@ -105,10 +105,10 @@ static HppoaScene scene_now(void)
 void hppoa_skip_pad(uint32_t state)
 {
     HppoaScene now;
-    if (!skip_cutscenes_on() && !s_skip.on && !s_skip.hidden)
+    if (!skip_row_on() && !s_skip.on && !s_skip.hidden)
         return;
     now = scene_now();
-    MEM16(state + 4) = (uint16_t)hppoa_skip_press(&s_skip, skip_cutscenes_on(), &now, MEM16(state + 4));
+    MEM16(state + 4) = (uint16_t)hppoa_skip_press(&s_skip, skip_row_on(), &now, MEM16(state + 4));
 }
 
 void hppoa_skip_tick(void)
@@ -120,7 +120,7 @@ void hppoa_skip_tick(void)
         return;
     now = scene_now();
     hppoa_skip_ended(&s_skip, &now);
-    if (!skip_cutscenes_on())
+    if (!skip_row_on())
         s_skip.on = 0;                 /* the row was turned off meanwhile */
     if (s_skip.on == s_fast)
         return;
