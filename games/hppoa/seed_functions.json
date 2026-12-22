@@ -1,0 +1,406 @@
+[
+ {
+  "start": "0x000777F0",
+  "note": "reached only through a function pointer (a character interaction handler)"
+ },
+ {
+  "start": "0x000CBEE0",
+  "note": "reached only through a function pointer (an indirect call target)"
+ },
+ {
+  "start": "0x000FCC70",
+  "note": "reached only through a function pointer (an indirect call target)"
+ },
+ {
+  "start": "0x00243390",
+  "note": "reached only through a function pointer; begins after int3 padding inside the span of 0x243370"
+ },
+ {
+  "start": "0x00016B98",
+  "note": "an instruction start inside a detected function that sub_00016BF0 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x00020030",
+  "note": "an instruction start inside a detected function that sub_00020034 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x00028246",
+  "note": "an instruction start inside a detected function that sub_0002826A calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x000402F0",
+  "note": "an instruction start inside a detected function that sub_00040304 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x00041D00",
+  "note": "an instruction start inside a detected function that sub_00041D90 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x0004FFFE",
+  "note": "an instruction start inside a detected function that sub_00050001 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x0005FEF0",
+  "note": "an instruction start inside a detected function that sub_00060001 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x00061100",
+  "note": "code outside every detected function that sub_0024D43B calls or jumps to (stub audit: code)"
+ },
+ {
+  "start": "0x000A6CC1",
+  "note": "an instruction start inside a detected function that sub_000A6C4A calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x000BB9AF",
+  "note": "an instruction start inside a detected function that sub_000BB9F2 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x00120000",
+  "note": "an instruction start inside a detected function that sub_00120012 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x0013E95D",
+  "note": "an instruction start inside a detected function that sub_0013E98D calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x001405AC",
+  "note": "an instruction start inside a detected function that sub_00140600 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x0014288E",
+  "note": "an instruction start inside a detected function that sub_00142C34 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x00142948",
+  "note": "an instruction start inside a detected function that sub_0014292E calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x00142AA5",
+  "note": "an instruction start inside a detected function that sub_00142A7D calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x001442A4",
+  "note": "an instruction start inside a detected function that sub_001448BC calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x001442A7",
+  "note": "an instruction start inside a detected function that sub_001448BC calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x0014473F",
+  "note": "an instruction start inside a detected function that sub_001448BC calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x0014475A",
+  "note": "an instruction start inside a detected function that sub_001448BC calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x0014735D",
+  "note": "an instruction start inside a detected function that sub_0014736C calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x0014796D",
+  "note": "an instruction start inside a detected function that sub_00147A00 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x0019509A",
+  "note": "an instruction start inside a detected function that sub_001950A6 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x00195103",
+  "note": "an instruction start inside a detected function that sub_0019510F calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x0019789C",
+  "note": "an instruction start inside a detected function that sub_00197876 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x001978A0",
+  "note": "an instruction start inside a detected function that sub_00197876 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x001ABB41",
+  "note": "an instruction start inside a detected function that sub_001ABB7E calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x001B7512",
+  "note": "an instruction start inside a detected function that sub_001B74DA calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x001B796A",
+  "note": "an instruction start inside a detected function that sub_001B7942 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x001B7972",
+  "note": "an instruction start inside a detected function that sub_001B7942 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x001C7863",
+  "note": "an instruction start inside a detected function that sub_001C783E calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x002195C8",
+  "note": "an instruction start inside a detected function that sub_00219606 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x0028FFCC",
+  "note": "an instruction start inside a detected function that sub_00290028 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x0028FFDE",
+  "note": "an instruction start inside a detected function that sub_00290028 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x0028FFEA",
+  "note": "an instruction start inside a detected function that sub_00290028 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x0029B716",
+  "note": "code outside every detected function that sub_00250C7B calls or jumps to (stub audit: code)"
+ },
+ {
+  "start": "0x0029F13F",
+  "note": "code outside every detected function that sub_00250C98 calls or jumps to (stub audit: code)"
+ },
+ {
+  "start": "0x0029F2C0",
+  "note": "code outside every detected function that sub_00250CCC calls or jumps to (stub audit: code)"
+ },
+ {
+  "start": "0x002A165A",
+  "note": "code outside every detected function that sub_00250D3F calls or jumps to (stub audit: code)"
+ },
+ {
+  "start": "0x002A1682",
+  "note": "code outside every detected function that sub_00250D5E calls or jumps to (stub audit: code)"
+ },
+ {
+  "start": "0x002A168D",
+  "note": "code outside every detected function that sub_0025110A calls or jumps to (stub audit: code)"
+ },
+ {
+  "start": "0x002A35E4",
+  "note": "code outside every detected function that sub_00250D12 calls or jumps to (stub audit: code)"
+ },
+ {
+  "start": "0x002AFFF2",
+  "note": "an instruction start inside a detected function that sub_002B001C calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x002B0CA1",
+  "note": "code outside every detected function that sub_0025124B calls or jumps to (stub audit: code)"
+ },
+ {
+  "start": "0x002B29B1",
+  "note": "code outside every detected function that sub_00251319 calls or jumps to (stub audit: code)"
+ },
+ {
+  "start": "0x002BFFD3",
+  "note": "an instruction start inside a detected function that sub_002C0000 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x002BFFF7",
+  "note": "an instruction start inside a detected function that sub_002C0000 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x002C002A",
+  "note": "an instruction start inside a detected function that sub_002C002E calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x002C00D8",
+  "note": "an instruction start inside a detected function that sub_002C0107 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x00040315",
+  "note": "an instruction start inside a detected function that sub_00040250 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x0005001B",
+  "note": "an instruction start inside a detected function that sub_0004FD00 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x00050065",
+  "note": "an instruction start inside a detected function that sub_0004FD00 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x0012005A",
+  "note": "an instruction start inside a detected function that sub_0011FE70 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x0012019C",
+  "note": "an instruction start inside a detected function that sub_0011FE70 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x00142AE2",
+  "note": "an instruction start inside a detected function that sub_00142A91 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x0014452D",
+  "note": "an instruction start inside a detected function that sub_0014475A calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x00144735",
+  "note": "an instruction start inside a detected function that sub_0014475A calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x00144827",
+  "note": "an instruction start inside a detected function that sub_001442A7 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x00144851",
+  "note": "an instruction start inside a detected function that sub_001442A7 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x00144859",
+  "note": "an instruction start inside a detected function that sub_001442A7 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x00144990",
+  "note": "an instruction start inside a detected function that sub_001442A7 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x00144AA4",
+  "note": "an instruction start inside a detected function that sub_001442A7 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x00144D1B",
+  "note": "an instruction start inside a detected function that sub_001442A7 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x00144D47",
+  "note": "an instruction start inside a detected function that sub_001442A7 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x00144DCB",
+  "note": "an instruction start inside a detected function that sub_001442A7 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x00147382",
+  "note": "an instruction start inside a detected function that sub_00147229 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x0014742B",
+  "note": "an instruction start inside a detected function that sub_00147229 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x001ABB72",
+  "note": "an instruction start inside a detected function that sub_001ABA80 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x001B751D",
+  "note": "an instruction start inside a detected function that sub_001B7500 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x002C0005",
+  "note": "an instruction start inside a detected function that sub_002BFFD3 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x002C0019",
+  "note": "an instruction start inside a detected function that sub_002BFF50 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x002C0070",
+  "note": "an instruction start inside a detected function that sub_002BFFF7 calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x00142893",
+  "note": "code outside every detected function that sub_00142B0B calls or jumps to (stub audit: code)"
+ },
+ {
+  "start": "0x00142930",
+  "note": "an instruction start inside a detected function that sub_00142B0B calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x001473BB",
+  "note": "an instruction start inside a detected function that sub_0014735D calls or jumps to (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x002C0507",
+  "note": "XPP callback (XInitDevices), its pointer in XPP data; an indirect call from return 0x2BFC44"
+ },
+ {
+  "start": "0x002C223D",
+  "note": "XPP USB callback, its pointer in XPP data; an indirect call from return 0x2C3D1F"
+ },
+ {
+  "start": "0x002C0E11",
+  "note": "XPP: a pointer in data reaches it; begins after a ret"
+ },
+ {
+  "start": "0x002C17D8",
+  "note": "XPP: a pointer in data reaches it"
+ },
+ {
+  "start": "0x002C182A",
+  "note": "XPP: a pointer in data reaches it; begins after a ret"
+ },
+ {
+  "start": "0x002C1C1E",
+  "note": "XPP: a pointer in data reaches it"
+ },
+ {
+  "start": "0x002C5BEA",
+  "note": "XPP: a pointer in data reaches it"
+ },
+ {
+  "start": "0x000B3AC0",
+  "note": "member function pointer, an immediate store by the static initialiser at 0x261C7F"
+ },
+ {
+  "start": "0x000B6170",
+  "note": "member function pointer, an immediate store by the static initialiser at 0x260764"
+ },
+ {
+  "start": "0x000B67A0",
+  "note": "member function pointer, an immediate store by the static initialiser at 0x2615A3"
+ },
+ {
+  "start": "0x000B9390",
+  "note": "member function pointer, an immediate store by the static initialiser at 0x262EBB; begins after padding inside the span of 0xB9306"
+ },
+ {
+  "start": "0x000B97B0",
+  "note": "member function pointer, an immediate store by the static initialiser at 0x261B1F"
+ },
+ {
+  "start": "0x000F9AE0",
+  "note": "member function pointer, an immediate store by the static initialiser at 0x262619"
+ },
+ {
+  "start": "0x001915C0",
+  "note": "callback, its address pushed as an immediate at 0x1922AF"
+ },
+ {
+  "start": "0x0026E140",
+  "note": "D3D callback, an immediate store at 0x26F02A"
+ },
+ {
+  "start": "0x00028284",
+  "note": "shared exit (pop edi; pop esi; or eax,-1; ... ret 4) of the function at 0x28220: its je at 0x28231/0x28241 and the loop's fall-through reach it (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x00050057",
+  "note": "shared exit (pop edi; pop esi; xor al,al; ... ret 8) inside the function at 0x4FD00 (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x001B797B",
+  "note": "shared tail (mov eax,esi; pop esi; pop ebp; ret 4) of the destructor at 0x1B7960: the je at 0x1B7970 reaches it (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x002B0001",
+  "note": "shared exit (pop edi; pop esi; pop ebx; ret 0x10) after the error call at 0x2AFFF4: the jmp at 0x2B0036 reaches it (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x002C011E",
+  "note": "XPP: the third loop's exit at 0x2C011E (je at 0x2C00D3, jae at 0x2C00DC) (stub audit: BOUNDARY)"
+ },
+ {
+  "start": "0x000A64B0",
+  "note": "callback, its address pushed as an immediate by the static initialiser at 0x25B110 (also 0x25B140, 0x25B170); begins after a ret (immediate scan)"
+ },
+ {
+  "start": "0x000F9FA0",
+  "note": "member function pointer, an immediate store by the static initialiser at 0x26297B into 0x2FFC78; begins after a ret (immediate scan)"
+ }
+]
