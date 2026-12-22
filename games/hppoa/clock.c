@@ -83,12 +83,6 @@
 #define OBJ_HASH_FROM   0x4C0u     /* the character's state hashed in the step log: the words around its position */
 #define OBJ_HASH_END    0x5C0u
 
-/* a guest object of n bytes at va inside the title's memory, either view (the step log reads nothing outside it) */
-static int guest_obj(uint32_t va, uint32_t n)
-{
-    return (va >= 0x00010000u && va < 0x08000000u - n) || (va >= 0x80000000u && va < 0x84000000u - n);
-}
-
 int  xbox_gil_suspend(void);
 void xbox_gil_resume(int depth);
 
@@ -710,7 +704,7 @@ static uint32_t game_ptd(void)
     return s_ptd;
 }
 
-static uint32_t player_object(void)
+uint32_t hppoa_player(void)
 {
     uint32_t mgr = MEM32(CHAR_MANAGER), h;
     if (!mgr)
@@ -765,7 +759,7 @@ uint32_t hppoa_scene_name(uint32_t cut)
 static void hppoa_step_fields(FILE *log)
 {
     static uint32_t c0, g0;
-    uint32_t ptd = game_ptd(), obj = player_object(), cut = MEM32(CUTSCENE_MGR + 0x8C);
+    uint32_t ptd = game_ptd(), obj = hppoa_player(), cut = MEM32(CUTSCENE_MGR + 0x8C);
     if (sl_race_steps() == 0) {
         c0 = MEM32(CLOCK);
         g0 = MEM32(CLOCK + 4);
@@ -867,7 +861,17 @@ void hppoa_tick_leave(uint32_t ret)
     hppoa_dev_tick();
 }
 
+static uint32_t s_pad[2];
+
 void hppoa_pad_state(uint32_t state)
 {
     sl_pad_state(state);
+    s_pad[0] = MEM16(state + 4);
+    s_pad[1] = MEM32(state + 14);
+}
+
+void hppoa_pad_seen(uint32_t *buttons, uint32_t *stick)
+{
+    *buttons = s_pad[0];
+    *stick = s_pad[1];
 }

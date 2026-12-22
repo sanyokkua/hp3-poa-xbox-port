@@ -504,6 +504,14 @@ static inline int hppoa_view_clip_rect(float *x, float *w, float *u0, float *u1)
     return 1;
 }
 
+/* 1 when the draw step may repeat the 4:3 view's test of a whole object with the wide one: the object is outside the 4:3
+ * view (bit 0x200000 of its flags clear), has a box to test, and has no pose (an object with one gets its pose only when
+ * the 4:3 view sees it, and that is game state). */
+static inline int hppoa_view_retest(uint32_t flags, uint32_t node, uint32_t pose)
+{
+    return !(flags & 0x200000u) && node && !pose;
+}
+
 /* 1 for 2D that covers the whole width and has no texture (bars, fades, dimmers, the stage's masks): it stays full. */
 static inline int hppoa_view_full_width(float x0, float x1, int textured)
 {

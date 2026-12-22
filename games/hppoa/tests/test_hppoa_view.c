@@ -132,6 +132,14 @@ static void test_clip(void)
     CHECK(!hppoa_view_clip_rect(&x, &w, &u0, &u1));
 }
 
+static void test_sides(void)
+{
+    CHECK(hppoa_view_retest(0x80u, 0x80001000u, 0));
+    CHECK(!hppoa_view_retest(0x200080u, 0x80001000u, 0));   /* the 4:3 view sees it: drawn as it is */
+    CHECK(!hppoa_view_retest(0x80u, 0, 0));
+    CHECK(!hppoa_view_retest(0x80u, 0x80001000u, 0x80002000u));   /* a character */
+}
+
 int main(void)
 {
     test_wide();
@@ -141,6 +149,7 @@ int main(void)
     test_viewport();
     test_restore();
     test_clip();
+    test_sides();
     if (fails)
         return 1;
     printf("hppoa view ok\n");

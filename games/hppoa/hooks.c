@@ -87,6 +87,7 @@ void sub_00195190(void)
 extern void sub_0026A610_gen(void);
 void sub_0026A610(void)
 {
+    hppoa_view_motion(MEM32(esp + 4));
     hppoa_swap(MEM32(esp + 4));
     hppoa_view_frame();
     if (hppoa_skip_swap(MEM32(esp + 4))) {   /* Skip Cutscenes: this frame is not shown */
@@ -325,6 +326,15 @@ extern void sub_00032010_gen(void);
 void sub_00032010(void) { hppoa_view_rect(sub_00032010_gen); }
 extern void sub_00032270_gen(void);
 void sub_00032270(void) { hppoa_view_triangle(sub_00032270_gen); }
+
+/* What is drawn at the sides: an object's pieces (thiscall: world matrix*, the parent's result; ret 8), an object
+ * (thiscall: draw flags; ret 4) and the matrix of the walk through the doors (cdecl, no arguments). */
+extern void sub_00041FD0_gen(void);
+void sub_00041FD0(void) { hppoa_view_nodes(sub_00041FD0_gen); }
+extern void sub_0002C950_gen(void);
+void sub_0002C950(void) { hppoa_view_object(sub_0002C950_gen); }
+extern void sub_000518D0_gen(void);
+void sub_000518D0(void) { hppoa_view_portals(sub_000518D0_gen); }
 
 /* The refracting particles (thiscall on the renderer) and D3D DrawVerticesUP (stdcall: type, count, vertices, stride). */
 extern void sub_00030B40_gen(void);

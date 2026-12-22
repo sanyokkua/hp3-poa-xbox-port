@@ -19,27 +19,35 @@
  *   glow        0x24A9C0 projects by itself: its vertices, and where it samples the frame, move to the middle rule's
  *               place, which is where the wide projection puts the same point.
  *
+ *   sides       the game's culls test against the 4:3 view x projection. Widened for drawing only: the test of an object's
+ *               pieces inside the draw walk 0x41FD0; the test of a whole object, repeated by its draw step 0x2C950 with
+ *               its two result words put back; the walk through the doors 0x52020, whose matrix 0x2FAA78 is its own.
+ *               HPPOA_VIEW_SIDES=<sum of 1 pieces, 2 objects, 4 doors> takes them one by one (default 7).
  *   parked 2D   what lies beside the title's 640 wide screen is cut off there, as the Xbox's screen edge does.
  *
- * Not done: the culls keep the 4:3 view, so objects and rooms outside it are missing at the sides (a wider cull would
- * run the visible objects' pose update 0x125A00 and write their flags, which game code reads).
+ * Not done: an object with a pose (a character) outside the 4:3 view stays missing at the sides: the pose update 0x125A00
+ * runs only for what the 4:3 view sees, and it is game state.
  */
 #define RECOMP_GENERATED_CODE 1
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include "recomp_funcs.h"
 #include "common/steplock.h"
 #include "guest.h"
 #include "hppoa_logic.h"
 #include "view.h"
+#include "clock.h"
 
 extern double xbox_video_aspect(void);
 extern void sub_002672C0_gen(void);
 extern void sub_00266BD0_gen(void);
 
 #define SCREEN_MODE 0x00394FA4u
+#define VIEW_PROJ 0x002FA7C8u     /* the saved view x projection the culls test against */
+#define DOOR_VIEW_PROJ 0x002FAA78u /* the same for the walk through the doors, built at its start */
 #define RENDERER 0x0030F948u   /* the renderer; +8 the screen's width in pixels */
 
 static int s_inset;            /* the viewport is the map's */
@@ -47,7 +55,7 @@ static int s_texture;          /* an object is drawn into a texture */
 static int s_wide_sent;        /* the GPU's projection is a widened one */
 static int s_have;             /* bit 0: s_proj, bit 1: s_const hold the game's last ones */
 static uint32_t s_proj[16], s_const[16];
-static struct { unsigned proj, kept, constant, viewport, middle, full, refraction, glow, parked; } s_n;
+static struct { unsigned proj, kept, constant, viewport, middle, full, refraction, glow, parked, objects; } s_n;
 
 /* The factor, taken once a frame (hppoa_view_frame): the settings menu changes the shape from another thread, and one
  * camera's two uploads must agree. */
@@ -202,6 +210,73 @@ void hppoa_view_viewport(void (*gen)(void))
     }
     gen();
     hppoa_unpatch(&p);
+}
+
+/* ---- the sides: culls widened for drawing only -------------------------------------------------------------------- */
+
+static int sides(int part)
+{
+    static int on = -1;
+    if (on < 0) {
+        const char *v = getenv("HPPOA_VIEW_SIDES");
+        on = v && *v ? atoi(v) : 7;
+    }
+    return (on & part) != 0;
+}
+
+/* Row vectors: the clip space's x is the first column. */
+static void widen_x(HppoaPatches *p, uint32_t m, float s)
+{
+    int k;
+    for (k = 0; k < 4; k++)
+        put(p, m + 16u * k, MEMF(m + 16u * k) / s);
+}
+
+void hppoa_view_nodes(void (*gen)(void))
+{
+    uint32_t ret = MEM32(esp);
+    HppoaPatches p = { 0 };
+    float s;
+
+    /* 0x424D1, 0x424E4: its own calls for the pieces below, inside the outer one */
+    if (ret != 0x000424D1u && ret != 0x000424E4u && s_wide_sent && (s = wide()) != 1.0f && sides(1))
+        widen_x(&p, VIEW_PROJ, s);
+    gen();
+    hppoa_unpatch(&p);
+}
+
+/* +0x0C the pose (0x125A00 does nothing without it), +0xB8 the flags, +0xD8 the node, +0x11C the test's result */
+void hppoa_view_object(void (*gen)(void))
+{
+    uint32_t obj = ecx, flags = MEM32(obj + 0xB8), result = MEM32(obj + 0x11C);
+    HppoaPatches p = { 0 };
+    float s;
+
+    if (!s_wide_sent || (s = wide()) == 1.0f || !sides(2) ||
+        !hppoa_view_retest(flags, MEM32(obj + 0xD8), MEM32(obj + 0x0C))) {
+        gen();
+        return;
+    }
+    widen_x(&p, VIEW_PROJ, s);
+    PUSH32(esp, 0x0002C950u);
+    sub_0002B040();
+    hppoa_unpatch(&p);
+    MEM32(obj + 0xB8) = flags | (MEM32(obj + 0xB8) & 0x200000u);   /* only "seen": it marks the object tested as well */
+    s_n.objects += (MEM32(obj + 0xB8) & 0x200000u) != 0;
+    ecx = obj;
+    gen();
+    MEM32(obj + 0xB8) &= ~0x200000u;
+    MEM32(obj + 0x11C) = result;
+}
+
+void hppoa_view_portals(void (*gen)(void))
+{
+    float s = wide();
+    HppoaPatches p = { 0 };
+
+    gen();
+    if (s != 1.0f && !s_texture && sides(4))
+        widen_x(&p, DOOR_VIEW_PROJ, s);   /* kept: the walk reads it next, and the next walk builds it anew */
 }
 
 /* ---- 2D ---------------------------------------------------------------------------------------------------------- */
@@ -364,6 +439,42 @@ void hppoa_view_vertices(void (*gen)(void))
     hppoa_unpatch(&p);
 }
 
+/* HPPOA_MOTION_LOG=<file>: a line at each counted Swap with what this picture was drawn from: the step, the game ms, the
+ * host's monotonic us, the pad as last read (buttons, left stick), the view matrix, the player's place and a hash of the player's bones
+ * (4 KB at [[+0x10]]: they change with every step of the animation). A value equal to the line before was not advanced for this picture. */
+static uint32_t words(uint32_t va, uint32_t n)
+{
+    return guest_obj(va, 4u * n) ? hppoa_words_hash(2166136261u, (const uint32_t *)XBOX_PTR(va), n) : 0;
+}
+
+void hppoa_view_motion(uint32_t flags)
+{
+    static FILE *f;
+    static int on = -1;
+    struct timespec t;
+    uint32_t obj, k, buttons, stick;
+
+    if (on < 0) {
+        const char *e = getenv("HPPOA_MOTION_LOG");
+        f = e && *e ? fopen(e, "w") : NULL;
+        on = f != NULL;
+    }
+    if (!on || !hppoa_swap_is_frame(flags) || !hppoa_on_game_thread())
+        return;
+    obj = hppoa_player();
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    hppoa_pad_seen(&buttons, &stick);
+    fprintf(f, "%ld %u %lld %04x %08x", sl_race_steps(), MEM32(0x0038BA70u),
+            (long long)t.tv_sec * 1000000 + t.tv_nsec / 1000, buttons, stick);
+    for (k = 0; k < 16; k++)
+        if (k % 4 != 3)
+            fprintf(f, " %.6g", MEMF(0x002FA610u + 4u * k));
+    if (guest_obj(obj, 0x500u))
+        fprintf(f, " %.6g %.6g %.6g %08x", MEMF(obj + 0x4EC), MEMF(obj + 0x4F0), MEMF(obj + 0x4F4),
+                guest_obj(MEM32(obj + 0x10), 4) ? words(MEM32(MEM32(obj + 0x10)), 0x400) : 0);
+    fputc('\n', f);
+}
+
 /* ---- once a frame, and the proof tools -------------------------------------------------------------------------- */
 
 void hppoa_view_frame(void)
@@ -378,8 +489,8 @@ void hppoa_view_frame(void)
     if (s_log <= 0 || ++frames % 300)
         return;
     fprintf(stderr, "[view] frame %u wide %.4f: projections %u wide %u kept, constants %u, map viewports %u, 2D %u middle "
-            "%u full %u parked, refraction %u, glow %u\n", frames, s_wide, s_n.proj, s_n.kept, s_n.constant, s_n.viewport,
-            s_n.middle, s_n.full, s_n.parked, s_n.refraction, s_n.glow);
+            "%u full %u parked, refraction %u, glow %u, side objects %u\n", frames, s_wide, s_n.proj, s_n.kept, s_n.constant, s_n.viewport,
+            s_n.middle, s_n.full, s_n.parked, s_n.refraction, s_n.glow, s_n.objects);
     memset(&s_n, 0, sizeof s_n);
 }
 

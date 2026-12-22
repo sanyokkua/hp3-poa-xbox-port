@@ -23,4 +23,10 @@ static inline uint32_t hppoa_guest_call(void (*fn)(void), uint32_t va, uint32_t 
     g_recomp_cpu = saved;
     return r;
 }
+/* a guest object of n bytes at va inside the title's memory, either view (the step log reads nothing outside it) */
+static inline int guest_obj(uint32_t va, uint32_t n)
+{
+    return (va >= 0x00010000u && va < 0x08000000u - n) || (va >= 0x80000000u && va < 0x84000000u - n);
+}
+
 #endif
