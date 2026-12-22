@@ -5,6 +5,7 @@
 #include "common/boot.h"
 #include "common/game_api.h"
 #include "xdk/xdk_hooks.h"
+#include "nv2a_metal/mtl_renderer.h"
 
 /* The player folder and app name, as 0.1.x: ~/Library/Application Support/Harry Potter Prisoner of Azkaban/. */
 const char *game_title(void) { return "Harry Potter Prisoner of Azkaban"; }
@@ -17,5 +18,7 @@ int game_stick_range(void) { return 0; }
 
 int game_main(void)
 {
+    /* a skin drawn with one texture on two stages (Malfoy on the train) keeps its own colour (docs/PORTING.md) */
+    nv2a_mtl_set_repeat_layer_fix(1);
     return recomp_boot("Harry Potter and the Prisoner of Azkaban (Xbox)", 0);
 }

@@ -402,5 +402,15 @@
  {
   "start": "0x000F9FA0",
   "note": "member function pointer, an immediate store by the static initialiser at 0x26297B into 0x2FFC78; begins after a ret (immediate scan)"
+ },
+ {
+  "start": "0x001536B0",
+  "ref": "0x00153709",
+  "note": "its address is stored into a global by the mov at 0x153709; begins after int3 padding (immediate scan)"
+ },
+ {
+  "start": "0x00289578",
+  "ref": "0x0028A0CA",
+  "note": "a method, its address stored into an object by the mov at 0x28A0CA; begins after a ret (immediate scan)"
  }
 ]
