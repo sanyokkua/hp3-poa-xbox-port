@@ -140,18 +140,24 @@ def keep_old(player, data):
 
 
 def snapshot(player):
+    """Copies an old-form settings.ini; one from an earlier try is replaced (0.1.x may have been played since)."""
     path, copy = os.path.join(player, OLD_FILE), os.path.join(player, SNAPSHOT)
-    if not os.path.isfile(path) or os.path.lexists(copy):
+    if not os.path.isfile(path):
         return
     data = read_bytes(path)
     if is_old_form(parse(data)):
-        write_new(copy, data)
+        tmp = copy + ".tmp"
+        with open(tmp, "wb") as f:
+            f.write(data)
+        os.replace(tmp, copy)
 
 
 def migrate(player):
     """Returns the LOG lines. Raises OSError when a file cannot be read or written."""
     path, copy = os.path.join(player, OLD_FILE), os.path.join(player, SNAPSHOT)
     source = copy if os.path.isfile(copy) else path
+    if os.path.isfile(path) and is_old_form(parse(read_bytes(path))):
+        source = path                                     # the new game never writes the old form: this is the newest
     if not os.path.isfile(source):
         return []
     data = read_bytes(source)

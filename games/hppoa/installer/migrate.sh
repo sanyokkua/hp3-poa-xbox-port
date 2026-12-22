@@ -13,6 +13,14 @@ set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 failed=0
 
+# Moves $1 to $2, which is not there: copied beside it first, so $2 is whole or missing (the saves folder may be on
+# another disk, where a move is a copy that can stop half way). The original goes last.
+move_whole() {
+  local part="${2%/*}/.moving-${2##*/}"
+  rm -rf "$part" && cp -pRP "$1" "$part" && mv "$part" "$2" || { rm -rf "$part"; return 1; }
+  rm -rf "$1" || echo "LOG Could not remove $1; it was copied to $2."
+}
+
 # Moves what is in $1 into $2, folder by folder; a file that $2 already has stays where it was (never overwritten).
 merge_saves() {
   local child name list
@@ -21,7 +29,7 @@ merge_saves() {
   while IFS= read -r -d '' child; do
     name="${child##*/}"
     if [ ! -e "$2/$name" ] && [ ! -L "$2/$name" ]; then
-      if mv "$child" "$2/$name"; then echo "LOG Moved the earlier version's saves $child to $2/$name."
+      if move_whole "$child" "$2/$name"; then echo "LOG Moved the earlier version's saves $child to $2/$name."
       else echo "LOG Could not move $child to $2."; failed=1; fi
     elif [ -d "$child" ] && [ ! -L "$child" ] && [ -d "$2/$name" ] && [ ! -L "$2/$name" ]; then
       merge_saves "$child" "$2/$name"
@@ -33,10 +41,12 @@ merge_saves() {
   rmdir "$1" 2>/dev/null || true   # what stays in it (a save the new folder already has) keeps it
 }
 
-# True when one of the paths after the first is the first or inside it.
+# True when one of the paths after the first is the first or inside it. Upper and lower case count as the same, as on
+# the Mac's own disks: on a disk where they differ, something may stay that could go.
 inside() {
   local dir="${1%/}" p
   shift
+  shopt -s nocasematch
   for p in "$@"; do
     [ -n "$p" ] || continue
     case "${p%/}/" in "$dir"/*) return 0 ;; esac

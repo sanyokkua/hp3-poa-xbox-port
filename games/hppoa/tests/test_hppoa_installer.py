@@ -162,6 +162,24 @@ class Migrate(unittest.TestCase):
         self.assertEqual(read(self.backup), "gamma=warm\nvolume=40\n")
         self.assertFalse(os.path.exists(self.ini + ".v01"))
 
+    def test_settings_changed_in_the_old_game_after_a_failed_swap_are_the_ones_carried(self):
+        write(self.ini, "volume=40\n")
+        ms.snapshot(self.d)
+        write(self.ini, "volume=70\ngamma=warm\n")      # the swap failed: 0.1.x stayed and was played
+        ms.migrate(self.d)                                # even without a new copy
+        self.assertEqual(read(self.ini), "; %s\nRECOMP_GAMMA=warm\nRECOMP_VOLUME=70\n" % TITLE)
+        self.assertEqual(read(self.backup), "volume=70\ngamma=warm\n")
+
+    def test_the_copy_before_a_second_try_is_the_newer_file(self):
+        write(self.ini, "volume=40\n")
+        ms.snapshot(self.d)
+        write(self.ini, "volume=70\n")
+        ms.snapshot(self.d)
+        self.assertEqual(read(self.ini + ".v01"), "volume=70\n")
+        write(self.ini, "; %s\nRECOMP_VOLUME=90\n" % TITLE)   # the new game's file never replaces it
+        ms.snapshot(self.d)
+        self.assertEqual(read(self.ini + ".v01"), "volume=70\n")
+
 
 class Upgrade(unittest.TestCase):
     """The shared install_steps.sh runs games/hppoa/installer/ as the kit ships it."""
@@ -238,6 +256,33 @@ class Upgrade(unittest.TestCase):
         self.assertEqual(read(os.path.join(self.udata, "TitleMeta.xbx")), "meta")
         self.assertEqual(read(os.path.join(self.new, "71370821DB7F", "SaveGame-0")), "slot")
         self.assertIn("Kept", out)
+
+    def test_a_save_cut_short_on_the_way_is_never_taken_for_the_save(self):
+        saves = tree(self.udata)
+        fake = os.path.join(self.root, "bin")             # the move to another disk stops half way: a full disk
+        for tool in ("cp", "mv"):
+            write(os.path.join(fake, tool), '#!/bin/bash\nfor to; do :; done\nfrom="${@: -2:1}"\n'
+                  'case "$from" in "%s"/*) mkdir -p "$to/71370821DB7F"; printf s > "$to/71370821DB7F/SaveGame-0"; exit 1 ;; esac\n'
+                  'exec /bin/%s "$@"\n' % (self.data, tool))
+            os.chmod(os.path.join(fake, tool), 0o755)
+        run = ["/bin/bash", os.path.join(MINE, "migrate.sh"), "0.1.2"]
+        env = dict(os.environ, PLAYER_ROOT=self.root, **self.env)
+        r = subprocess.run(run, env=dict(env, PATH=fake + ":/usr/bin:/bin"), capture_output=True, text=True)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertEqual(tree(self.udata), saves)         # the old saves are whole
+        self.assertFalse(os.path.exists(self.new))        # and the game sees none of the cut one
+        r = subprocess.run(run, env=env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(tree(os.path.join(self.saves, "xboxrecomp", "UDATA")),
+                         {os.path.join("4541004c", k): v for k, v in saves.items()})
+
+    def test_the_game_folder_in_the_old_build_folder_stays_whatever_its_case(self):
+        data = os.path.join(self.root, "build", "Game")   # the disk's names have no case: the same folder as build/game
+        write(os.path.join(data, "default.xbe"), "x")
+        r = subprocess.run(["/bin/bash", os.path.join(MINE, "migrate.sh"), "0.1.2"], capture_output=True, text=True,
+                           env=dict(os.environ, **dict(self.env, PLAYER_ROOT=self.root, PORT_DATA=data)))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(read(os.path.join(data, "default.xbe")), "x")
 
     def test_only_the_old_installers_own_things_leave_the_build_folder(self):
         build = os.path.join(self.root, "build")
