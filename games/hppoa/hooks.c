@@ -97,6 +97,18 @@ void sub_0005DE00(void)
     sub_0005DE00_gen();
 }
 
+/* ---- Apt text fit (apt_text.c) --------------------------------------------------------------------------------- */
+
+/* The CRT's _ftol (x87 st0 -> eax, truncated; 737 direct callers): only the text-field builder's height conversion
+ * (return 0x1AE3C9), the last call before the builder reads its texture width, changes anything. */
+extern void sub_0013E9F8_gen(void);
+void sub_0013E9F8(void)
+{
+    if (MEM32(esp) == 0x001AE3C9u)
+        hppoa_apt_text_fit();
+    sub_0013E9F8_gen();
+}
+
 /* Guest addresses the game's own C code answers for indirect calls (none). */
 recomp_func_t recomp_lookup_manual(uint32_t va)
 {
