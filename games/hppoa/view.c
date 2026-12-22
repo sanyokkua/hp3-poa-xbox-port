@@ -440,19 +440,14 @@ void hppoa_view_vertices(void (*gen)(void))
 }
 
 /* HPPOA_MOTION_LOG=<file>: a line at each counted Swap with what this picture was drawn from: the step, the game ms, the
- * host's monotonic us, the pad as last read (buttons, left stick), the view matrix, the player's place and a hash of the player's bones
- * (4 KB at [[+0x10]]: they change with every step of the animation). A value equal to the line before was not advanced for this picture. */
-static uint32_t words(uint32_t va, uint32_t n)
-{
-    return guest_obj(va, 4u * n) ? hppoa_words_hash(2166136261u, (const uint32_t *)XBOX_PTR(va), n) : 0;
-}
-
+ * host's monotonic us, the pad as last read (digital buttons, left stick, the eight analog buttons), the view matrix and
+ * the player's place. A value equal to the line before was not advanced for this picture. */
 void hppoa_view_motion(uint32_t flags)
 {
     static FILE *f;
     static int on = -1;
     struct timespec t;
-    uint32_t obj, k, buttons, stick;
+    uint32_t obj, k, pad[4];
 
     if (on < 0) {
         const char *e = getenv("HPPOA_MOTION_LOG");
@@ -463,15 +458,14 @@ void hppoa_view_motion(uint32_t flags)
         return;
     obj = hppoa_player();
     clock_gettime(CLOCK_MONOTONIC, &t);
-    hppoa_pad_seen(&buttons, &stick);
-    fprintf(f, "%ld %u %lld %04x %08x", sl_race_steps(), MEM32(0x0038BA70u),
-            (long long)t.tv_sec * 1000000 + t.tv_nsec / 1000, buttons, stick);
+    hppoa_pad_seen(pad);
+    fprintf(f, "%ld %u %lld %04x %08x %08x%08x", sl_race_steps(), MEM32(0x0038BA70u),
+            (long long)t.tv_sec * 1000000 + t.tv_nsec / 1000, pad[0], pad[1], pad[2], pad[3]);
     for (k = 0; k < 16; k++)
         if (k % 4 != 3)
             fprintf(f, " %.6g", MEMF(0x002FA610u + 4u * k));
     if (guest_obj(obj, 0x500u))
-        fprintf(f, " %.6g %.6g %.6g %08x", MEMF(obj + 0x4EC), MEMF(obj + 0x4F0), MEMF(obj + 0x4F4),
-                guest_obj(MEM32(obj + 0x10), 4) ? words(MEM32(MEM32(obj + 0x10)), 0x400) : 0);
+        fprintf(f, " %.6g %.6g %.6g", MEMF(obj + 0x4EC), MEMF(obj + 0x4F0), MEMF(obj + 0x4F4));
     fputc('\n', f);
 }
 

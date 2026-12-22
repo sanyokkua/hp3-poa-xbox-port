@@ -31,6 +31,6 @@ uint32_t hppoa_scene_name(uint32_t cut);     /* a cutscene's package name as a h
 int hppoa_sync_loads_on(void);
 void hppoa_worker_started(uint32_t slot);         /* an archive worker thread 0x14A650(slot) starts */
 void hppoa_worker_idle(uint32_t obj, int idle);   /* an archive worker's idle wait on obj (its slot +0x84) */
-void hppoa_pad_seen(uint32_t *buttons, uint32_t *stick);   /* what the last pad read gave: digital buttons, left stick y:x */
+void hppoa_pad_seen(uint32_t pad[4]);   /* what the last pad read gave: digital buttons, left stick y:x */
 uint32_t hppoa_player(void);   /* the player character object, 0 without one */
 #endif

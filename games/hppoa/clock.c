@@ -861,17 +861,18 @@ void hppoa_tick_leave(uint32_t ret)
     hppoa_dev_tick();
 }
 
-static uint32_t s_pad[2];
+static uint32_t s_pad[4];   /* XINPUT_STATE: digital buttons, left stick, analog buttons */
 
 void hppoa_pad_state(uint32_t state)
 {
     sl_pad_state(state);
     s_pad[0] = MEM16(state + 4);
     s_pad[1] = MEM32(state + 14);
+    s_pad[2] = MEM32(state + 6);
+    s_pad[3] = MEM32(state + 10);
 }
 
-void hppoa_pad_seen(uint32_t *buttons, uint32_t *stick)
+void hppoa_pad_seen(uint32_t pad[4])
 {
-    *buttons = s_pad[0];
-    *stick = s_pad[1];
+    memcpy(pad, s_pad, sizeof s_pad);
 }
