@@ -1,0 +1,181 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 sanyokkua and contributors
+//
+// options.cpp: Harry Potter and the Prisoner of Azkaban's table for the settings overlay (overlay/overlay_options.h;
+// spec: porting-kit docs/settings-overlay.md). Bring-up table: the rows that act only on the shared renderer, host and
+// audio (games/common/engine_rows.inc), Resolution Scale from the title's 640x480 display (its 3D size is still to be
+// measured), and Picture at 4:3 only (no wide view yet). No Tweaks rows yet. Each row still needs its proof in
+// docs/settings-audit.md.
+#include <cstdlib>
+#include <string>
+
+#include "core/resolution_scale.h"
+#include "overlay.h"
+#include "overlay_options.h"
+
+#ifndef PORT_COMMIT
+#define PORT_COMMIT "local"
+#endif
+#ifndef GAME_SCALE_SMOOTH_MAX   // game.cmake: the highest step measured at a steady 60 fps (0: no cap)
+#define GAME_SCALE_SMOOTH_MAX 0
+#endif
+
+using namespace ov;
+
+#define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
+
+extern "C" {
+void nv2a_mtl_post_reload(void);
+void xa2_set_master_volume(float v);
+void game_picture_set(const char *screen);   // apple/mac_main.c
+extern volatile int nv2a_mtl_fps_overlay, nv2a_mtl_fps_corner, nv2a_mtl_fps_size;
+extern volatile int nv2a_vk_scale_pct, nv2a_vk_fxaa, nv2a_vk_aniso, nv2a_vk_square;
+void xbox_pad_set_vibration(int on);   // common/xbox_pad.cpp
+}
+
+#include "../common/engine_rows.inc"
+
+// Picture: the Xbox's 4:3 only until a wide view is proven for this game.
+static const char *const k_screen[] = {"4:3"};
+static const char *const k_screen_v[] = {"4:3"};
+static void apply_picture(int choice, int at_start) {   // at start the host has set the shape already
+  if (choice < 0 || choice >= COUNT(k_screen)) choice = 0;
+  if (!at_start) game_picture_set(k_screen_v[choice]);
+}
+
+// ---- Resolution Scale ----
+// The base is the title's 640x480 display; the 3D's own size is still to be measured in the running game (HP1's is
+// 1280x480). The tiers go by lines.
+enum { BASE_W = 640, BASE_H = 480, MAX_SCALE = 8, ROW_SCALE_AT = 1 };
+static const char *k_scale_n[MAX_SCALE] = {"1x", "2x", "3x", "4x", "5x", "6x", "7x", "8x"};   // sizes added each frame
+static const char *const k_scale_n_v[] = {"100", "200", "300", "400", "500", "600", "700", "800"};
+static int scale_row_update(void);
+static void apply_scale_n(int choice, int) { nv2a_vk_scale_pct = 100 * (choice + 1); }
+
+static void vibration_apply(int choice, int) { xbox_pad_set_vibration(choice); }
+
+static OverlayRow g_rows[] = {
+  ROW_DISPLAY
+  {OV_GRAPHICS, 0, "Resolution Scale",
+   "Draws the game's 3D, the HUD and the menus at a multiple of the Xbox's own size (640×480; base to be measured): "
+   "real extra detail, not a stretched picture.",
+   "Sharper edges and text.",   /* rewritten each frame by scale_row_update */
+   "Each step costs more graphics power. Steps above the best one for your display only smooth edges. Movies keep "
+   "their own size.",
+   k_scale_n, MAX_SCALE, 1 /* the display's best step: overlay_game_rows */, 0, 0, "HPPOA_SCALE", k_scale_n_v, apply_scale_n, 0, 0, 0, 0, scale_row_update},
+  {OV_GRAPHICS, 0, "Picture",
+   "Chooses the shape of the picture. 4:3 is the Xbox's own.",
+   "The picture as on the Xbox, with bars at the sides on a wide display.",
+   "None.",
+   k_screen, COUNT(k_screen), 0, 0, 0, "RECOMP_SCREEN", k_screen_v, apply_picture, 0, 0, 0, 0, 0},
+  ROW_SHOW_FPS
+  ROW_FPS_CORNER
+  ROW_FPS_SIZE
+  {OV_GRAPHICS, "Quality", "Anti-Aliasing",
+   "Smooths the jagged edges of the picture.",
+   "Cleaner edges on Harry, the walls and the furniture.",
+   "A little slower on older Macs. Small text in the HUD gets a touch softer.",
+   k_off_on, COUNT(k_off_on), 1, 0, 0, "HPPOA_FXAA", k_01, apply_fxaa, 0, 0, 0, 0, 0},
+  {OV_GRAPHICS, 0, "Anisotropic Filtering",
+   "Keeps textures sharp when you see them at a slant.",
+   "Floors and walls far down a corridor stay clearer. Textures the game made without smaller copies do not change.",
+   "16x costs a little speed on older Macs.",
+   k_aniso, COUNT(k_aniso), 4, 0, 0, "HPPOA_ANISO", k_aniso_v, apply_aniso, 0, 0, 0, 0, 0},
+  {OV_GRAPHICS, "Look", "Gamma",
+   "Changes how bright the whole picture is.",
+   "Original is the Xbox's look, with the game's own screen curve. Modern is brighter, so dark corridors and the "
+   "night are easier to see. Warm is yellower and darker.",
+   "Movies and menus change too.",
+   k_gamma, COUNT(k_gamma), 0, 0, 0, "RECOMP_GAMMA", k_gamma_v, apply_gamma, 0, 0, 0, 0, 0},
+  {OV_GRAPHICS, 0, "Effects",
+   "Bloom adds a soft glow around bright things: torches, candles, windows and the sky.",
+   "A soft haze round torches, lamps and bright windows; a room with no bright light hardly changes. The HUD, the "
+   "menu panels and the movies do not change.",
+   "Costs a little speed, mostly at big scales.",
+   k_fx, COUNT(k_fx), 0, 0, 0, "RECOMP_EFFECTS", k_fx_v, apply_fx, 0, 0, 0, 0, 0},
+  {OV_SOUND, 0, "Master Volume",
+   "Sets how loud the whole game is.", "Music, speech and sound effects all change together, movies too.",
+   "None. The game's own volume options still work on top.",
+   k_pct, COUNT(k_pct), 10, 0, 0, "RECOMP_VOLUME", k_pct_v, apply_volume, 0, 0, 0, 0, 0},
+  {OV_CONTROLS, 0, "Vibration",
+   "Lets the game rumble your controller.",
+   "You feel the pad shake when the game asks for it, as on the Xbox.",
+   "None. Off keeps the motors still; the game does not notice. Pads without motors never shake.",
+   k_off_on, COUNT(k_off_on), 1, 0, 0, "RECOMP_VIBRATION", k_01, vibration_apply, 0, 0, 0, 0, 0},
+  ROW_KEYBOARD("Arrows or WASD move Harry and the menus; Enter acts and selects, Esc goes back, Tab opens the inventory, P pauses. The full list is under Controls.")
+};
+
+// Read every frame (a dynamic row that is always visible): each step's size in its choice, and the chosen step's size
+// and tier and the best step for the display the window is on in "What you will see". The picture is 4:3 for now.
+static int scale_row_update(void) {
+  static std::string labels[MAX_SCALE], see;
+  int dw = 0, dh = 0, square = nv2a_vk_square != 0;
+  if (!overlay_host_display_pixels(&dw, &dh)) dw = dh = 0;
+  for (int s = 1; s <= MAX_SCALE; s++) {
+    labels[s - 1] = scale_choice_label(BASE_W, BASE_H, s, 4, 3, square);
+    k_scale_n[s - 1] = labels[s - 1].c_str();
+  }
+  int scale = nv2a_vk_scale_pct / 100;
+  if (scale < 1) scale = 1;
+  if (scale > MAX_SCALE) scale = MAX_SCALE;
+  see = scale_help(BASE_W, BASE_H, scale, MAX_SCALE, dw, dh, 4, 3, GAME_SCALE_SMOOTH_MAX, square);
+  g_rows[ROW_SCALE_AT].see = see.c_str();
+  return 1;
+}
+
+static void hppoa_paths(OverlayPaths *out) {
+  out->game = getenv("RECOMP_GAME_DIR");
+  out->saves = getenv("XDG_DATA_HOME");
+}
+static const OverlayGameInfo g_info = {"Harry Potter Prisoner of Azkaban", "Xbox", OV_PAD_XBOX, hppoa_paths, 0};
+
+// Default keys by pad position (HP1's). What each button does: from the game's own help text (its button glyphs,
+// data/usenglish/variables/Apt_Text.txt; the glyph-to-button map is inferred, not yet checked in play). White and
+// Black are the pad's LB and RB; no help text names them.
+static const OverlayControl g_controls[] = {
+  {XB_A, "Action; select", "Space|Return|Keypad Enter", nullptr},
+  {XB_B, "Back; swap Harry and Ron", "Escape|Backspace", nullptr},
+  {XB_X, "Spell", "Left Shift", nullptr},
+  {XB_Y, "Spell", "F", nullptr},
+  {XB_WHITE, "Not checked yet", "Q", nullptr},
+  {XB_BLACK, "Not checked yet", "E", nullptr},
+  {XB_L, "Call your friends", "Z", nullptr},
+  {XB_R, "Aim; target", "X", nullptr},
+  {XB_START, "Pause", "P|Return|Keypad Enter", nullptr},
+  {XB_BACK, "Inventory, map and tasks", "Tab", nullptr},
+  {XB_UP, "Menus", "Up", nullptr},
+  {XB_DOWN, "Menus", "Down", nullptr},
+  {XB_LEFT, "Menus", "Left", nullptr},
+  {XB_RIGHT, "Menus", "Right", nullptr},
+  {XB_LSTICK_X, "Move Harry", "D|Right", "A|Left"},
+  {XB_LSTICK_Y, "Move Harry", "W|Up", "S|Down"},
+  {XB_RSTICK_X, "Camera", "L", "J"},
+  {XB_RSTICK_Y, "Camera", "I", "K"},
+};
+
+static const char *const g_about[] = {
+  "Built on xboxrecomp (sp00nz, MIT), parts of xemu (LGPL-2.1) and nfsu1-sw (antoxa2584x). Full credits: the README.",
+  "Not affiliated with EA UK, Electronic Arts, Warner Bros. or Microsoft. Build " PORT_COMMIT ", macOS arm64, Metal.",
+  nullptr,
+};
+
+namespace ov {
+bool settings_save();
+}
+
+extern "C" {
+void game_settings_flush(void) { ov::settings_save(); }
+
+// Resolution Scale starts at the best step for the display the game opens on (no cap measured yet), when the player
+// has saved no choice. An unknown display keeps 2x. Reset all goes back to this step too.
+const OverlayRow *overlay_game_rows(int *count) {
+  int dw = 0, dh = 0;
+  if (!overlay_host_display_pixels(&dw, &dh)) dw = dh = 0;
+  g_rows[ROW_SCALE_AT].def = default_scale_choice(BASE_H, MAX_SCALE, 1, dw, dh, 4, 3, GAME_SCALE_SMOOTH_MAX);
+  *count = COUNT(g_rows);
+  return g_rows;
+}
+const OverlayGameInfo *overlay_game_info(void) { return &g_info; }
+const OverlayControl *overlay_game_controls(int *count) { *count = COUNT(g_controls); return g_controls; }
+const char *const *overlay_game_about(void) { return g_about; }
+}
