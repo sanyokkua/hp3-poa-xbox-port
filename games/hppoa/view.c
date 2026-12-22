@@ -351,7 +351,7 @@ static void check_end(const char *when, uint32_t obj, int posed)
                 continue;
             for (b = 0; posed && b < s_pose.n && !(at >= s_pose.bone[b] + 0x10 && at < s_pose.bone[b] + 0x60); b++)
                 ;
-            if (!posed && k == 0 && (i == 0xB8 || i == 0xE0 || (i >= 0x1E0 && i < 0x200)))
+            if (!posed && k == 0 && (i == 0xB8 || i == 0xE0 || (i >= 0x1B0 && i < 0x1BC) || i == 0x214 || (i >= 0x1E0 && i < 0x200)))
                 continue;                    /* the draw's own words: the flags (put back) and what only 0x2C900 uses */
             if ((!posed || b == s_pose.n) && lines++ < 200)
                 fprintf(stderr, "[pose] %s: object %08X (type %08X, pose %X) part %08X +%X changed\n", when, obj, MEM32(obj),
@@ -419,9 +419,30 @@ static void check_same_pose(uint32_t obj)
         return;
     for (uint32_t i = 0; i < s_pose.n; i++)
         off += memcmp(s_pose.keep[i], guest_at(s_pose.bone[i] + HPPOA_BONE_FROM), HPPOA_BONE_BYTES) != 0;
-    if (off && other++ < 40)
-        fprintf(stderr, "[pose] step %ld: object %08X (pose %X): %u of %u bones differ from the game's pose\n",
-                (long)sl_race_steps(), obj, MEM32(obj + 0x0C), off, s_pose.n);
+    if (off) {
+        static struct { uint32_t obj; unsigned lines; } who[32];
+        unsigned k;
+        for (k = 0; k < 31 && who[k].obj && who[k].obj != obj; k++)
+            ;
+        who[k].obj = obj;
+        if (who[k].lines++ < 8) {
+            fprintf(stderr, "[pose] step %ld: object %08X (pose %X): %u of %u bones differ from the game's pose:", (long)sl_race_steps(),
+                    obj, MEM32(obj + 0x0C), off, s_pose.n);
+            for (uint32_t i = 0; i < s_pose.n; i++) {
+                float most = 0;
+                for (uint32_t w = 0; w < 16; w++) {
+                    float was, d;
+                    memcpy(&was, s_pose.keep[i] + 4 * w, 4);
+                    d = was - MEMF(s_pose.bone[i] + HPPOA_BONE_FROM + 4 * w);
+                    most = d > most ? d : -d > most ? -d : most;
+                }
+                if (most > 0)
+                    fprintf(stderr, " %u by %.3f", i, most);
+            }
+            fputc('\n', stderr);
+        }
+        other++;
+    }
     same += !off;
     if ((same + other) % 2000 == 0)
         fprintf(stderr, "[pose] seen objects: %u poses the same, %u different\n", same, other);
