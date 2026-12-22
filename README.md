@@ -78,16 +78,17 @@ the game runs. The sticks have a small dead zone, so a pad that rests a little o
 | Key | Xbox controller | In the game |
 |---|---|---|
 | Arrows | D-pad and left stick | menus, walking |
-| A / D | left stick left / right | walking |
-| W / S | right / left trigger | |
-| Enter | A and Start | select, "press Start", pause |
-| Esc, Backspace | B | back |
-| Space / Left Shift | X / Y | |
+| W A S D | left stick | walking |
+| Space, Enter | A | action, select |
+| Esc, Backspace | B | back, swap character |
+| Left Shift / F | X / Y | spells |
+| X / Z | right / left trigger | aim / call your friends |
 | Q / E | White / Black | |
-| Tab / P | Back / Start | pause |
+| P | Start | passes the title screen, pause |
+| Tab | Back | inventory, map, tasks |
 | I J K L | right stick | the camera |
 
-The keys can't be changed yet. The controller's buttons are the game's own Xbox layout. A modern pad's bumpers stand in for the
+The keys can be changed in the settings menu (Controls). The controller's buttons are the game's own Xbox layout. A modern pad's bumpers stand in for the
 original controller's White and Black buttons: **LB is White, RB is Black** (as in xemu), the triggers are the triggers and the stick
 clicks are L3 / R3. A press shorter than one of the game's frames is still seen once.
 

@@ -117,7 +117,7 @@ static OverlayRow g_rows[] = {
    "next scene plays until you press again.",
    "You miss the story. A scene is not cut off, so a long one still takes a few seconds.",
    k_off_on, COUNT(k_off_on), 0, 0, 1, "HPPOA_SKIP_CUTSCENES", k_01, skip_cutscenes_apply, 0, 0, 0, 0, 0},
-  ROW_KEYBOARD("Arrows or WASD move Harry and the menus; Enter acts and selects, Esc goes back, Tab opens the inventory, P pauses. The full list is under Controls.")
+  ROW_KEYBOARD("Arrows or WASD move Harry and the menus; Enter acts and selects, Esc goes back, Tab opens the inventory. P is Start: it passes the title screen and pauses. The full list is under Controls.")
 };
 
 // Read every frame (a dynamic row that is always visible): each step's size in its choice, and the chosen step's size
@@ -146,18 +146,19 @@ static const OverlayGameInfo g_info = {"Harry Potter Prisoner of Azkaban", "Xbox
 
 // Default keys by pad position (HP1's). What each button does: from the game's own help text (its button glyphs,
 // data/usenglish/variables/Apt_Text.txt; the glyph-to-button map is inferred, not yet checked in play). White and
-// Black are the pad's LB and RB; no help text names them.
+// Black are the pad's LB and RB; no help text names them. Enter is A only: with Start on it too it would act and pause
+// at once.
 static const OverlayControl g_controls[] = {
   {XB_A, "Action; select", "Space|Return|Keypad Enter", nullptr},
-  {XB_B, "Back; swap Harry and Ron", "Escape|Backspace", nullptr},
+  {XB_B, "Back; swap character", "Escape|Backspace", nullptr},
   {XB_X, "Spell", "Left Shift", nullptr},
   {XB_Y, "Spell", "F", nullptr},
   {XB_WHITE, "Not checked yet", "Q", nullptr},
   {XB_BLACK, "Not checked yet", "E", nullptr},
   {XB_L, "Call your friends", "Z", nullptr},
   {XB_R, "Aim; target", "X", nullptr},
-  {XB_START, "Pause", "P|Return|Keypad Enter", nullptr},
-  {XB_BACK, "Inventory, map and tasks", "Tab", nullptr},
+  {XB_START, "Start; pause", "P", nullptr},
+  {XB_BACK, "Inventory, map, tasks", "Tab", nullptr},
   {XB_UP, "Menus", "Up", nullptr},
   {XB_DOWN, "Menus", "Down", nullptr},
   {XB_LEFT, "Menus", "Left", nullptr},
