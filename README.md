@@ -50,7 +50,8 @@ M1 Pro, with sound. Saving and loading work.
   - **Loading screens** run at 20 pictures a second by the game's own design. **Skipping a cutscene** plays the
     rest of it about seven times as fast, at about 27 pictures a second.
   - **Picture 16:9 and Screen are experimental:** the game itself knows only 4:3, so the parts at the left and right are drawn by the
-    port. Doors, chests and characters there are drawn too. 4:3 is not affected.
+    port. Doors, chests and characters there are drawn too; a character's head can turn a little as it comes in from the side.
+    4:3 is not affected.
 - Apple Silicon and **macOS 15 or newer** only, and only the **Xbox USA disc** (the PAL edition is not supported).
 
 How it was made, step by step: [docs/PORTING.md](docs/PORTING.md). Changes per version: [CHANGELOG.md](CHANGELOG.md).

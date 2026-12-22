@@ -74,6 +74,7 @@ static void test_bars(void)
     CHECK(!hppoa_view_bar(0.0f, 640.0f, 0.0f, 73.0f, 6));       /* the menus' parchment: hppoa_view_parchment */
     CHECK(hppoa_view_parchment(0.0f, 640.0f, 0.0f, 73.0f));
     CHECK(hppoa_view_parchment(0.0f, 640.0f, -30.0f, 43.0f));               /* sliding in */
+    CHECK(hppoa_view_parchment(0.0f, 640.0f, -1.0f, 80.0f) && hppoa_view_parchment(0.0f, 640.0f, 451.3f, 526.2f));   /* the inventory's */
     CHECK(!hppoa_view_parchment(20.0f, 620.0f, 0.0f, 73.0f) && !hppoa_view_parchment(0.0f, 640.0f, 0.0f, 480.0f));
     CHECK(hppoa_view_parchment(0.0f, 640.0f, 407.0f, 480.0f) && !hppoa_view_parchment(0.0f, 640.0f, 0.0f, 58.0f));
     CHECK(hppoa_view_clear_colour(0xFF2A303Eu, 10, 999) == 0xFF000000u);
@@ -82,6 +83,22 @@ static void test_bars(void)
     CHECK(!hppoa_view_bar(0.0f, 640.0f, 0.0f, 480.0f, 11));     /* a whole picture */
     CHECK(!hppoa_view_bar(0.0f, 640.0f, 200.0f, 260.0f, 8));    /* a band across the middle */
     CHECK(!hppoa_view_bar(20.0f, 620.0f, 0.0f, 58.0f, 11));
+}
+
+static void test_side_strip(void)
+{
+    const HppoaVert in[3] = { { 0, 480, 0, 1 }, { 0, 0, 0, 0 }, { 640, 0, 1, 0 } };
+    HppoaVert out[3];
+    float strip = hppoa_view_mid(0.0f, 1.25f);   /* 64 */
+
+    CHECK(hppoa_view_shade(0.0f, 640.0f, 0.0f, 480.0f, 12) && hppoa_view_shade(0.0f, 640.0f, 0.0f, 480.0f, 7));
+    CHECK(!hppoa_view_shade(0.0f, 640.0f, 0.0f, 480.0f, 6));      /* the main menu: black beside it */
+    CHECK(!hppoa_view_shade(0.0f, 640.0f, 0.0f, 73.0f, 12) && !hppoa_view_shade(98.0f, 640.0f, 0.0f, 480.0f, 12));
+    hppoa_view_side_strip(in, 0, 1.25f, out);
+    CHECK(out[0].x == 0.0f && out[2].x == strip && out[2].y == 0.0f && out[0].y == 480.0f);
+    CHECK(out[0].u == 1.0f / 256 && out[2].u == 1.0f / 256 && out[0].v == 1.0f);
+    hppoa_view_side_strip(in, 1, 1.25f, out);
+    CHECK(out[0].x == 640.0f - strip && out[2].x == 640.0f && out[0].u == 255.0f / 256 && out[2].u == 255.0f / 256);
 }
 
 static void test_viewport(void)
@@ -178,6 +195,7 @@ int main(void)
     test_projection();
     test_place();
     test_bars();
+    test_side_strip();
     test_viewport();
     test_restore();
     test_clip();

@@ -489,7 +489,29 @@ static inline int hppoa_view_clip(const HppoaVert in[3], HppoaVert out[5])
     return n < 3 ? 0 : n;
 }
 
-/* The same for a rectangle (x, width, u at both sides); 0 when nothing is left. */
+/* 1 for the picture over the whole 4:3 screen that shades the world behind the pause menu (screens 12 and, as it goes, 7). */
+static inline int hppoa_view_shade(float x0, float x1, float y0, float y1, uint32_t screen)
+{
+    return (screen == 12 || screen == 7) && x0 <= 0.5f && x1 >= 639.5f && y0 <= 0.5f && y1 >= 479.5f;
+}
+
+/* A triangle of that picture pressed into the strip left (right = 0) or right of the 4:3 middle, all of it in the colour of
+ * the picture's edge there: the shade goes on to the screen's edge and the picture itself is not stretched. */
+static inline void hppoa_view_side_strip(const HppoaVert in[3], int right, float wide, HppoaVert out[3])
+{
+    float strip = hppoa_view_mid(0.0f, wide);
+    int k, edge = 0;
+    for (k = 1; k < 3; k++)
+        if (right ? in[k].x > in[edge].x : in[k].x < in[edge].x)
+            edge = k;
+    for (k = 0; k < 3; k++) {
+        out[k] = in[k];
+        out[k].x = in[k].x * strip / 640.0f + (right ? 640.0f - strip : 0.0f);
+        out[k].u = in[edge].u + (right ? -1.0f : 1.0f) / 256.0f;   /* inside: at the edge itself the far side mixes in */
+    }
+}
+
+/* The cut for a rectangle (x, width, u at both sides); 0 when nothing is left. */
 static inline int hppoa_view_clip_rect(float *x, float *w, float *u0, float *u1)
 {
     float a = *x < 0.0f ? 0.0f : *x, b = *x + *w > 640.0f ? 640.0f : *x + *w, du = *u1 - *u0, x0 = *x, w0 = *w;
@@ -538,10 +560,10 @@ static inline int hppoa_view_full_width(float x0, float x1, int textured)
 }
 
 /* 1 for one of the parchment bars of the menus and the loading screen (0..73 and 407..480): they go the full width on
- * every screen (the owner's choice), the picture between them stays in the middle. */
+ * every screen (the owner's choice), the picture between them stays in the middle. The inventory's grow to 81 while they slide in. */
 static inline int hppoa_view_parchment(float x0, float x1, float y0, float y1)
 {
-    return x0 <= 0.5f && x1 >= 639.5f && y1 - y0 > 72.5f && y1 - y0 < 73.5f && (y0 <= 0.5f || y1 >= 479.5f);
+    return x0 <= 0.5f && x1 >= 639.5f && y1 - y0 > 72.5f && y1 - y0 < 81.5f && (y0 <= 0.5f || y1 >= 479.5f);
 }
 
 /* The colour the title clears the picture to, at a wide shape: black under a loading screen, whose sides would show the

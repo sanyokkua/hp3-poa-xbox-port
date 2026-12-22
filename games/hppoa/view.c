@@ -496,11 +496,11 @@ void hppoa_view_portals(void (*gen)(void))
 
 static void log_wide_shape(uint32_t ret, uint32_t args, float x0, float x1, uint32_t texture, int full)
 {
-    static uint32_t seen[256];
+    static uint32_t seen[2048];
     static unsigned n;
     uint32_t mode = MEM32(SCREEN_MODE), h = ret ^ mode * 1009u ^ (uint32_t)(int)x0 * 31u ^ (uint32_t)(int)x1 * 131u ^ texture * 7u ^ MEM32(args + 4) * 13u;
     unsigned k;
-    if (s_log != 2 || x1 - x0 <= 500.0f || n == 256)
+    if (s_log != 2 || x1 - x0 <= 500.0f || n == 2048)
         return;
     for (k = 0; k < n; k++)
         if (seen[k] == h)
@@ -560,7 +560,7 @@ void hppoa_view_rect(void (*gen)(void))
 
 /* The triangle cut at the 640 wide screen's edges and put in the middle: one call a piece, each with the title's own
  * arguments but for the places (+4, x and y by turns) and the texture's (+0x24, u and v), the last in the title's call. */
-static void triangle_middle(void (*gen)(void), float s)
+static void triangle_middle(void (*gen)(void), float s, int shade)
 {
     enum { FRAME = 64 };   /* the return address and 15 arguments */
     HppoaVert in[3], out[5];
@@ -572,6 +572,19 @@ static void triangle_middle(void (*gen)(void), float s)
         in[k].y = MEMF(at + 8 + 8 * k);
         in[k].u = MEMF(at + 0x24 + 8 * k);
         in[k].v = MEMF(at + 0x28 + 8 * k);
+    }
+    for (i = 0; shade && i < 2; i++) {
+        hppoa_view_side_strip(in, i, s, out);
+        esp = at - FRAME;
+        for (w = 0; w < FRAME; w += 4)
+            MEM32(esp + w) = MEM32(at + w);
+        for (k = 0; k < 3; k++) {
+            MEMF(esp + 4 + 8 * k) = out[k].x;
+            MEMF(esp + 0x24 + 8 * k) = out[k].u;
+        }
+        ecx = self;
+        gen();
+        esp = at;
     }
     n = hppoa_view_clip(in, out);
     s_n.middle++;
@@ -624,7 +637,7 @@ void hppoa_view_triangle(void (*gen)(void))
         if (full)
             s_n.full++;
         else {
-            triangle_middle(gen, s);
+            triangle_middle(gen, s, MEM32(esp + 32) && hppoa_view_shade(lo, hi, top, bottom, MEM32(SCREEN_MODE)));
             return;
         }
     }
