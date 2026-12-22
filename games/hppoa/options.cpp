@@ -4,7 +4,7 @@
 // options.cpp: Harry Potter and the Prisoner of Azkaban's table for the settings overlay (overlay/overlay_options.h;
 // spec: porting-kit docs/settings-overlay.md). Bring-up table: the rows that act only on the shared renderer, host and
 // audio (games/common/engine_rows.inc), Resolution Scale from the title's 640x480 display (its 3D size is still to be
-// measured), and Picture at 4:3 only (no wide view yet). Tweaks: Skip Logo Movies (tweaks.c). Each row still needs its proof in
+// measured), and Picture (view.c; the wide shapes are experimental, 4:3 is the default). Tweaks: Skip Logo Movies (tweaks.c). Each row still needs its proof in
 // docs/settings-audit.md.
 #include <cstdlib>
 #include <string>
@@ -35,9 +35,9 @@ void xbox_pad_set_vibration(int on);   // common/xbox_pad.cpp
 
 #include "../common/engine_rows.inc"
 
-// Picture: the Xbox's 4:3 only until a wide view is proven for this game.
-static const char *const k_screen[] = {"4:3"};
-static const char *const k_screen_v[] = {"4:3"};
+// Picture: 4:3 is the Xbox's own and the default; the wide shapes (view.c) are experimental until proven in play.
+static const char *const k_screen[] = {"4:3", "16:9", "Screen"};
+static const char *const k_screen_v[] = {"4:3", "fit", "screen"};
 static void apply_picture(int choice, int at_start) {   // at start the host has set the shape already
   if (choice < 0 || choice >= COUNT(k_screen)) choice = 0;
   if (!at_start) game_picture_set(k_screen_v[choice]);
@@ -64,9 +64,11 @@ static OverlayRow g_rows[] = {
    "their own size.",
    k_scale_n, MAX_SCALE, 1 /* the display's best step: overlay_game_rows */, 0, 0, "HPPOA_SCALE", k_scale_n_v, apply_scale_n, 0, 0, 0, 0, scale_row_update},
   {OV_GRAPHICS, 0, "Picture",
-   "Chooses the shape of the picture. 4:3 is the Xbox's own.",
-   "The picture as on the Xbox, with bars at the sides on a wide display.",
-   "None.",
+   "Chooses the shape of the picture. 4:3 is the Xbox's own. 16:9 and Screen are experimental.",
+   "4:3: the picture as on the Xbox, with bars at the sides on a wide display. 16:9 shows more at the sides; Screen "
+   "fills your display, up to 16:9. The HUD, the menus and the movies stay in the middle.",
+   "Experimental, not fully tested: the game still leaves out what its 4:3 view cannot see, so people, things and "
+   "rooms can appear or vanish at the sides of a wide picture.",
    k_screen, COUNT(k_screen), 0, 0, 0, "RECOMP_SCREEN", k_screen_v, apply_picture, 0, 0, 0, 0, 0},
   ROW_SHOW_FPS
   ROW_FPS_CORNER

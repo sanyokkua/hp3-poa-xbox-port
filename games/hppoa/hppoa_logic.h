@@ -415,4 +415,63 @@ static inline uint32_t hppoa_state_hash(uint32_t h, const uint32_t *w, unsigned 
     return h;
 }
 
+/* ---- the wide picture (view.c) ----------------------------------------------------------------------------------- */
+
+/* The factor the 4:3 view is widened by for a picture of this aspect; 1 at 4:3 (the engine's limit, wv_wide). */
+static inline float hppoa_view_wide(double aspect) { return aspect > 1.34 ? (float)(aspect * 0.75) : 1.0f; }
+
+/* 1 for a plain perspective projection as 0x37750 builds it (row vectors: w = z), 0 for its orthographic branch, an
+ * identity or anything else. transposed: the shader constants' copy. */
+static inline int hppoa_view_perspective(const float *m, int transposed)
+{
+    float w_z = transposed ? m[14] : m[11];
+    return w_z == 1.0f && m[15] == 0.0f && m[1] == 0.0f && m[2] == 0.0f && m[3] == 0.0f && m[4] == 0.0f &&
+           m[8] == 0.0f && m[12] == 0.0f;
+}
+
+/* An x of the 640 wide 2D screen in the 4:3 middle of the wide picture. */
+static inline float hppoa_view_mid(float x, float wide) { return 320.0f + (x - 320.0f) / wide; }
+
+/* 1 for 2D that covers the whole width and has no texture (bars, fades, dimmers, the stage's masks): it stays full. */
+static inline int hppoa_view_full_width(float x0, float x1, int textured)
+{
+    float lo = x0 < x1 ? x0 : x1, hi = x0 < x1 ? x1 : x0;
+    return !textured && lo <= 0.5f && hi >= 639.5f;
+}
+
+/* 1 for a viewport that is not the target's whole width (the map's window). */
+static inline int hppoa_view_inset(int x, int w, int target_w) { return x > 0 || w < target_w; }
+
+/* Such a viewport in the 4:3 middle (pixels). */
+static inline void hppoa_view_squeeze(int *x, int *w, int target_w, float wide)
+{
+    float mid = (float)target_w * 0.5f;
+    int left = (int)(mid + ((float)*x - mid) / wide + 0.5f);
+    int right = (int)(mid + ((float)(*x + *w) - mid) / wide + 0.5f);
+    *x = left;
+    *w = right - left;
+}
+
+/* Words changed for one call and put back after it, last first. */
+enum { HPPOA_PATCH_MAX = 16 };
+typedef struct { volatile uint32_t *at[HPPOA_PATCH_MAX]; uint32_t was[HPPOA_PATCH_MAX]; int n; } HppoaPatches;
+
+static inline int hppoa_patch(HppoaPatches *p, volatile uint32_t *at, uint32_t value)
+{
+    if (p->n >= HPPOA_PATCH_MAX)
+        return 0;   /* no room to remember it: not changed */
+    p->at[p->n] = at;
+    p->was[p->n++] = *at;
+    *at = value;
+    return 1;
+}
+
+static inline void hppoa_unpatch(HppoaPatches *p)
+{
+    while (p->n > 0) {
+        p->n--;
+        *p->at[p->n] = p->was[p->n];
+    }
+}
+
 #endif

@@ -1,0 +1,292 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 sanyokkua and contributors. MIT License (see LICENSES/MIT.txt).
+ *
+ * view.c -- the wide picture (Picture 16:9 / Screen): Hor+, only in what the GPU gets.
+ *
+ * The game knows 4:3 only, and its logic reads its own camera matrices: 0x2A5C0 saves view, projection and their
+ * product to 0x2FA610 / 0x2FA650 / 0x2FA7C8, from which culls write object fields that gate timed steps. So no matrix
+ * the game keeps is widened. Each hook changes a few words of guest memory for the length of one lifted call and puts
+ * them back (HppoaPatches); at 4:3 it only calls the lifted function.
+ *
+ *   projection  the only two ways to the GPU: SetTransform(1) from 0x2F520 and from the state restore 0x33E80, and
+ *               shader constants 0x94..0x97 from 0x2F520 (transposed). A perspective's m00 is divided by the factor.
+ *   viewport    one narrower than the screen is the map's (0x23D30): squeezed into the 4:3 middle, its projection as is.
+ *   texture     0x52FA0..0x52FE0 draws an object into a texture with the projection in force: the game's own is sent
+ *               again for it, and the wide one after it.
+ *   2D          0x32010 / 0x32270 in 640x480: into the 4:3 middle; plain full-width shapes stay full.
+ *   refraction  0x30B40 finds its place in the frame's copy with renderer +0x210 (view x projection): x column.
+ *   glow        0x24A9C0 projects by itself: its vertices, and where it samples the frame, move to the middle rule's
+ *               place, which is where the wide projection puts the same point.
+ *
+ * Not done: the culls keep the 4:3 view, so objects and rooms outside it are missing at the sides (a wider cull would
+ * run the visible objects' pose update 0x125A00 and write their flags, which game code reads).
+ */
+#define RECOMP_GENERATED_CODE 1
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "recomp_funcs.h"
+#include "guest.h"
+#include "hppoa_logic.h"
+#include "view.h"
+
+extern double xbox_video_aspect(void);
+extern void sub_002672C0_gen(void);
+extern void sub_00266BD0_gen(void);
+
+#define RENDERER 0x0030F948u   /* the renderer; +8 the screen's width in pixels */
+
+static int s_inset;            /* the viewport is the map's */
+static int s_texture;          /* an object is drawn into a texture */
+static int s_wide_sent;        /* the GPU's projection is a widened one */
+static int s_have;             /* bit 0: s_proj, bit 1: s_const hold the game's last ones */
+static uint32_t s_proj[16], s_const[16];
+static struct { unsigned proj, kept, constant, viewport, middle, full, refraction, glow; } s_n;
+
+static float wide(void) { return hppoa_view_wide(xbox_video_aspect()); }
+
+static void put(HppoaPatches *p, uint32_t va, float v)
+{
+    uint32_t bits;
+    memcpy(&bits, &v, 4);
+    hppoa_patch(p, &MEM32(va), bits);
+}
+
+/* The matrix (as given to the GPU) belongs to the camera of the whole screen. */
+static int widen(const uint32_t *words, int transposed)
+{
+    float m[16];
+    memcpy(m, words, sizeof m);
+    return !s_inset && !s_texture && hppoa_view_perspective(m, transposed);
+}
+
+static void read_words(uint32_t *to, uint32_t va)
+{
+    int k;
+    for (k = 0; k < 16; k++)
+        to[k] = MEM32(va + 4u * k);
+}
+
+/* ---- projection ------------------------------------------------------------------------------------------------- */
+
+void hppoa_view_transform(void (*gen)(void))
+{
+    uint32_t ret = MEM32(esp), m = MEM32(esp + 8);
+    HppoaPatches p = { 0 };
+    float s;
+
+    if (MEM32(esp + 4) != 1 || (ret != 0x0002F556u && ret != 0x00033EF5u)) {
+        gen();
+        return;
+    }
+    if ((s = wide()) == 1.0f) {
+        s_have = s_wide_sent = 0;
+        gen();
+        return;
+    }
+    read_words(s_proj, m);
+    s_have |= 1;
+    s_wide_sent = widen(s_proj, 0);
+    if (s_wide_sent)
+        put(&p, m, MEMF(m) / s);
+    s_n.proj += s_wide_sent;
+    s_n.kept += !s_wide_sent;
+    gen();
+    hppoa_unpatch(&p);
+}
+
+void hppoa_view_constant(void (*gen)(void))
+{
+    uint32_t data = edx;
+    HppoaPatches p = { 0 };
+    float s;
+
+    if (MEM32(esp) != 0x0002F5ECu || (s = wide()) == 1.0f) {
+        gen();
+        return;
+    }
+    read_words(s_const, data);
+    s_have |= 2;
+    if (widen(s_const, 1)) {
+        put(&p, data, MEMF(data) / s);
+        s_n.constant++;
+    }
+    gen();
+    hppoa_unpatch(&p);
+}
+
+/* The game's last projection again, by the rule in force now. The matrix goes below the guest's stack pointer (dead
+ * memory), which is put back too. */
+static void send_again(void)
+{
+    RecompCpu cpu = g_recomp_cpu;
+    uint32_t kept[16], at, args[2];
+    float s = wide(), m00;
+    int k;
+
+    if (s == 1.0f || s_have != 3)
+        return;
+    at = esp - 64u;
+    read_words(kept, at);
+    esp = at;
+    for (k = 0; k < 16; k++)
+        MEM32(at + 4u * k) = s_proj[k];
+    s_wide_sent = widen(s_proj, 0);
+    if (s_wide_sent) {
+        m00 = MEMF(at);
+        MEMF(at) = m00 / s;
+    }
+    args[0] = 1;
+    args[1] = at;
+    hppoa_guest_call(sub_002672C0_gen, 0x002672C0u, 0, args, 2);
+    for (k = 0; k < 16; k++)
+        MEM32(at + 4u * k) = s_const[k];
+    if (widen(s_const, 1)) {
+        m00 = MEMF(at);
+        MEMF(at) = m00 / s;
+    }
+    edx = at;
+    args[0] = 16;
+    hppoa_guest_call(sub_00266BD0_gen, 0x00266BD0u, 0x94, args, 1);
+    for (k = 0; k < 16; k++)
+        MEM32(at + 4u * k) = kept[k];
+    g_recomp_cpu = cpu;
+}
+
+void hppoa_view_texture(int on)
+{
+    s_texture = on;
+    send_again();
+}
+
+/* ---- viewport --------------------------------------------------------------------------------------------------- */
+
+/* The map puts its projection and camera back (return 0x24811) before the viewport. */
+void hppoa_view_projection(uint32_t ret)
+{
+    if (ret == 0x00024811u)
+        s_inset = 0;
+}
+
+void hppoa_view_viewport(void (*gen)(void))
+{
+    uint32_t v = MEM32(esp + 4);   /* x, y, w, h, minz, maxz: 0x2F2F0's local; the renderer's own copy is at +0x984 */
+    HppoaPatches p = { 0 };
+    float s;
+
+    if (MEM32(esp) == 0x0002F3E3u && !s_texture) {
+        int x = (int)MEM32(v), w = (int)MEM32(v + 8), all = (int)MEM32(MEM32(RENDERER) + 8);
+        s_inset = hppoa_view_inset(x, w, all);
+        if (s_inset && (s = wide()) != 1.0f) {
+            hppoa_view_squeeze(&x, &w, all, s);
+            hppoa_patch(&p, &MEM32(v), (uint32_t)x);
+            hppoa_patch(&p, &MEM32(v + 8), (uint32_t)w);
+            s_n.viewport++;
+        }
+    }
+    gen();
+    hppoa_unpatch(&p);
+}
+
+/* ---- 2D ---------------------------------------------------------------------------------------------------------- */
+
+void hppoa_view_rect(void (*gen)(void))
+{
+    HppoaPatches p = { 0 };
+    float s = wide();
+
+    /* 0x20D8FD: the full-screen effect, a picture of the whole view */
+    if (s != 1.0f && !s_texture && MEM32(esp) != 0x0020D8FDu) {
+        float x = MEMF(esp + 4), w = MEMF(esp + 12);
+        if (hppoa_view_full_width(x, x + w, MEM32(esp + 24) != 0))
+            s_n.full++;
+        else {
+            put(&p, esp + 4, hppoa_view_mid(x, s));
+            put(&p, esp + 12, w / s);
+            s_n.middle++;
+        }
+    }
+    gen();
+    hppoa_unpatch(&p);
+}
+
+void hppoa_view_triangle(void (*gen)(void))
+{
+    HppoaPatches p = { 0 };
+    float s = wide();
+
+    if (s != 1.0f && !s_texture) {
+        float a = MEMF(esp + 4), b = MEMF(esp + 12), c = MEMF(esp + 20);
+        float lo = a < b ? a : b, hi = a < b ? b : a;
+        lo = c < lo ? c : lo;
+        hi = c > hi ? c : hi;
+        if (hppoa_view_full_width(lo, hi, MEM32(esp + 32) != 0))
+            s_n.full++;
+        else {
+            put(&p, esp + 4, hppoa_view_mid(a, s));
+            put(&p, esp + 12, hppoa_view_mid(b, s));
+            put(&p, esp + 20, hppoa_view_mid(c, s));
+            s_n.middle++;
+        }
+    }
+    gen();
+    hppoa_unpatch(&p);
+}
+
+/* ---- effects that project by themselves ------------------------------------------------------------------------- */
+
+void hppoa_view_refraction(void (*gen)(void))
+{
+    uint32_t m = ecx + 0x210u;
+    HppoaPatches p = { 0 };
+    float s = wide();
+    int k;
+
+    if (s != 1.0f && s_wide_sent) {
+        for (k = 0; k < 4; k++)
+            put(&p, m + 16u * k, MEMF(m + 16u * k) / s);
+        s_n.refraction++;
+    }
+    gen();
+    hppoa_unpatch(&p);
+}
+
+/* The glow 0x24A9C0's draws of 4 vertices (x at +0, u at +0x14 of 0x1C): the lamp's box into the occlusion mask
+ * (0x24B116, 0x24B1A3), the box copied out of the frame (0x24B382; u in the frame's pixels) and the glow (0x24B8C4). */
+void hppoa_view_vertices(void (*gen)(void))
+{
+    uint32_t ret = MEM32(esp), at = MEM32(esp + 12);
+    HppoaPatches p = { 0 };
+    float s;
+    int k;
+
+    if ((ret == 0x0024B116u || ret == 0x0024B1A3u || ret == 0x0024B382u || ret == 0x0024B8C4u) && s_wide_sent &&
+        (s = wide()) != 1.0f) {
+        at += ret == 0x0024B382u ? 0x14u : 0u;
+        for (k = 0; k < 4; k++)
+            put(&p, at + 0x1Cu * k, hppoa_view_mid(MEMF(at + 0x1Cu * k), s));
+        s_n.glow++;
+    }
+    gen();
+    hppoa_unpatch(&p);
+}
+
+/* ---- HPPOA_VIEW_LOG=1: what was changed, every 300 frames ------------------------------------------------------- */
+
+void hppoa_view_frame(void)
+{
+    static int on = -1;
+    static unsigned frames;
+
+    if (on < 0) {
+        const char *v = getenv("HPPOA_VIEW_LOG");
+        on = v && *v && strcmp(v, "0") != 0;
+    }
+    if (!on || ++frames % 300)
+        return;
+    fprintf(stderr, "[view] frame %u wide %.4f: projections %u wide %u kept, constants %u, map viewports %u, 2D %u middle "
+            "%u full, refraction %u, glow %u\n", frames, wide(), s_n.proj, s_n.kept, s_n.constant, s_n.viewport,
+            s_n.middle, s_n.full, s_n.refraction, s_n.glow);
+    memset(&s_n, 0, sizeof s_n);
+}

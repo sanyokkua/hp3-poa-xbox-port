@@ -1,0 +1,19 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 sanyokkua and contributors. MIT License (see LICENSES/MIT.txt).
+ *
+ * view.h -- the wide picture (Picture 16:9 / Screen). gen is the lifted function the hook replaces. */
+#ifndef HPPOA_VIEW_H
+#define HPPOA_VIEW_H
+#include <stdint.h>
+
+void hppoa_view_transform(void (*gen)(void));    /* 0x2672C0 */
+void hppoa_view_constant(void (*gen)(void));     /* 0x266BD0 */
+void hppoa_view_projection(uint32_t ret);        /* before 0x2F520 */
+void hppoa_view_viewport(void (*gen)(void));     /* 0x267DB0 */
+void hppoa_view_texture(int on);                 /* after 0x52FA0 (1) and 0x52FE0 (0) */
+void hppoa_view_rect(void (*gen)(void));         /* 0x32010 */
+void hppoa_view_triangle(void (*gen)(void));     /* 0x32270 */
+void hppoa_view_refraction(void (*gen)(void));   /* 0x30B40 */
+void hppoa_view_vertices(void (*gen)(void));     /* 0x2694D0 */
+void hppoa_view_frame(void);                     /* each Swap: HPPOA_VIEW_LOG's counts */
+#endif

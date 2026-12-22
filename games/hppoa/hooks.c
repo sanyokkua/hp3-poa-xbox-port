@@ -11,6 +11,7 @@
 #include "tweaks.h"
 #include "pause.h"
 #include "clock.h"
+#include "view.h"
 
 /* ---- XDK library (bodies in engine/src/xdk) ----------------------------------------------------------------------
  * The title is built with XDK 5849, the version the bodies were written for. Each function below was compared
@@ -85,6 +86,7 @@ extern void sub_0026A610_gen(void);
 void sub_0026A610(void)
 {
     hppoa_swap(MEM32(esp + 4));
+    hppoa_view_frame();
     sub_0026A610_gen();
 }
 
@@ -267,6 +269,54 @@ void sub_0013E9F8(void)
         hppoa_apt_text_fit();
     sub_0013E9F8_gen();
 }
+
+/* ---- the wide picture (view.c): each a pure pass-through at 4:3 --------------------------------------------------- */
+
+/* D3D SetTransform (stdcall: state, matrix*; ret 8) and SetVertexShaderConstant (fastcall: first register, data; the
+ * count on the stack; ret 4): the two ways a projection reaches the GPU. */
+extern void sub_002672C0_gen(void);
+void sub_002672C0(void) { hppoa_view_transform(sub_002672C0_gen); }
+extern void sub_00266BD0_gen(void);
+void sub_00266BD0(void) { hppoa_view_constant(sub_00266BD0_gen); }
+
+/* The renderer's projection setter (thiscall: matrix*, flag; ret 8). */
+extern void sub_0002F520_gen(void);
+void sub_0002F520(void)
+{
+    hppoa_view_projection(MEM32(esp));
+    sub_0002F520_gen();
+}
+
+/* D3D SetViewport (stdcall: viewport*; ret 4). */
+extern void sub_00267DB0_gen(void);
+void sub_00267DB0(void) { hppoa_view_viewport(sub_00267DB0_gen); }
+
+/* An object drawn into a texture with a camera of its own: begin (thiscall: clear flag; ret 4) and end. */
+extern void sub_00052FA0_gen(void);
+void sub_00052FA0(void)
+{
+    sub_00052FA0_gen();
+    hppoa_view_texture(1);
+}
+extern void sub_00052FE0_gen(void);
+void sub_00052FE0(void)
+{
+    sub_00052FE0_gen();
+    hppoa_view_texture(0);
+}
+
+/* The 2D rectangle (thiscall: x, y, w, h, colour, texture, u0, v0, u1, v1) and triangle (x0, y0, x1, y1, x2, y2, colour,
+ * texture, ...). */
+extern void sub_00032010_gen(void);
+void sub_00032010(void) { hppoa_view_rect(sub_00032010_gen); }
+extern void sub_00032270_gen(void);
+void sub_00032270(void) { hppoa_view_triangle(sub_00032270_gen); }
+
+/* The refracting particles (thiscall on the renderer) and D3D DrawVerticesUP (stdcall: type, count, vertices, stride). */
+extern void sub_00030B40_gen(void);
+void sub_00030B40(void) { hppoa_view_refraction(sub_00030B40_gen); }
+extern void sub_002694D0_gen(void);
+void sub_002694D0(void) { hppoa_view_vertices(sub_002694D0_gen); }
 
 /* ---- the settings menu's pause (pause.c) ----------------------------------------------------------------------- */
 
