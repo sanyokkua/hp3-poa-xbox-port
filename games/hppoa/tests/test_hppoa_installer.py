@@ -71,8 +71,8 @@ class Convert(unittest.TestCase):
 
     def test_what_has_no_row_is_reported_and_never_guessed(self):
         new, dropped = ms.convert(ms.read_ini(FIXTURE))
-        self.assertEqual(new, [("RECOMP_KEYBOARD", "2")])
-        self.assertEqual(keys(dropped), ["scale", "fps", "effects", "vibration", "skip_cutscenes"])
+        self.assertEqual(new, [("RECOMP_KEYBOARD", "2"), ("HPPOA_SKIP_CUTSCENES", "0")])   # turned off: stays off
+        self.assertEqual(keys(dropped), ["scale", "fps", "effects", "vibration"])
 
     def test_unknown_keys_and_values_are_reported(self):
         new, dropped = ms.convert(ms.read_ini("zoom=3\nscale=abc\nvolume=44\nfxaa=\nkeyboard=7\ngamma=modern\n"))
@@ -107,10 +107,10 @@ class Migrate(unittest.TestCase):
         lines = ms.migrate(self.d)
         with open(self.backup, "rb") as f:
             self.assertEqual(f.read(), FIXTURE.encode() + b"; \xff\r\n")
-        self.assertEqual(read(self.ini), "; %s\nRECOMP_KEYBOARD=2\n" % TITLE)
+        self.assertEqual(read(self.ini), "; %s\nRECOMP_KEYBOARD=2\nHPPOA_SKIP_CUTSCENES=0\n" % TITLE)
         self.assertTrue(all(line.startswith("LOG ") for line in lines), lines)
         log = "\n".join(lines)
-        for dropped in ("scale=150", "fps=60", "effects=ssao", "vibration=50", "skip_cutscenes=0"):
+        for dropped in ("scale=150", "fps=60", "effects=ssao", "vibration=50"):
             self.assertIn(dropped, log)
 
     def test_a_second_run_does_nothing(self):
@@ -151,7 +151,7 @@ class Migrate(unittest.TestCase):
         self.assertEqual(read(self.ini), FIXTURE)
         os.rmdir(self.ini + ".migrate.tmp")
         ms.migrate(self.d)
-        self.assertEqual(tree(self.d), {"settings-0.1.ini": FIXTURE, "settings.ini": "; %s\nRECOMP_KEYBOARD=2\n" % TITLE})
+        self.assertEqual(tree(self.d), {"settings-0.1.ini": FIXTURE, "settings.ini": "; %s\nRECOMP_KEYBOARD=2\nHPPOA_SKIP_CUTSCENES=0\n" % TITLE})
 
     def test_the_retry_reads_the_copy_and_keeps_what_the_new_game_wrote_since(self):
         write(self.ini, "gamma=warm\nvolume=40\n")

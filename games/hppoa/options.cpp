@@ -31,6 +31,7 @@ void game_picture_set(const char *screen);   // apple/mac_main.c
 extern volatile int nv2a_mtl_fps_overlay, nv2a_mtl_fps_corner, nv2a_mtl_fps_size;
 extern volatile int nv2a_vk_scale_pct, nv2a_vk_fxaa, nv2a_vk_aniso, nv2a_vk_square;
 void xbox_pad_set_vibration(int on);   // common/xbox_pad.cpp
+volatile int hppoa_skip_cutscenes = -1;   // tweaks.c reads it
 }
 
 #include "../common/engine_rows.inc"
@@ -53,6 +54,7 @@ static int scale_row_update(void);
 static void apply_scale_n(int choice, int) { nv2a_vk_scale_pct = 100 * (choice + 1); }
 
 static void vibration_apply(int choice, int) { xbox_pad_set_vibration(choice); }
+static void skip_cutscenes_apply(int choice, int) { hppoa_skip_cutscenes = choice; }
 
 static OverlayRow g_rows[] = {
   ROW_DISPLAY
@@ -109,6 +111,12 @@ static OverlayRow g_rows[] = {
    "At the next start the legal screen comes straight away; the intro movie and the menu's movies still play.",
    "None for the game: it carries on as if the logos had played to their end. Read at start: restart the game.",
    k_off_on, COUNT(k_off_on), 0, 1, 1, "HPPOA_SKIP_LOGOS", k_01, 0, 0, 0, 0, 0, 0},
+  {OV_TWEAKS, 0, "Skip Cutscenes",
+   "Lets you run through a story scene: press Start or Back while it plays.",
+   "The scene races by without sound and ends where it always ends; then the game goes on at its normal speed. The "
+   "next scene plays until you press again.",
+   "You miss the story. A scene is not cut off, so a long one still takes a few seconds.",
+   k_off_on, COUNT(k_off_on), 0, 0, 1, "HPPOA_SKIP_CUTSCENES", k_01, skip_cutscenes_apply, 0, 0, 0, 0, 0},
   ROW_KEYBOARD("Arrows or WASD move Harry and the menus; Enter acts and selects, Esc goes back, Tab opens the inventory, P pauses. The full list is under Controls.")
 };
 

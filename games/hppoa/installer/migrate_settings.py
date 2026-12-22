@@ -54,7 +54,7 @@ MAP = {
     "vibration": ("RECOMP_VIBRATION", {"0": "0"}),
     "keyboard": ("RECOMP_KEYBOARD", same("0", "1", "2")),
     "skip_logos": ("HPPOA_SKIP_LOGOS", SWITCH),
-    "skip_cutscenes": (None, {}),
+    "skip_cutscenes": ("HPPOA_SKIP_CUTSCENES", {"0": "0"}),
     "fps_counter": ("RECOMP_FPS_COUNTER", SWITCH),
 }
 
@@ -64,7 +64,7 @@ WHY = {
     "fps": "there is no Frame Rate setting; the game runs at its own rate",
     "effects": "this version has no ambient occlusion; Effects is Off",
     "vibration": "there is only On and Off now; it is On",
-    "skip_cutscenes": "this version has no Skip Cutscenes setting yet; cutscenes play",
+    "skip_cutscenes": "it was on unless changed; it is Off now, turn it on under Tweaks",
 }
 
 
@@ -87,7 +87,7 @@ def convert(old):
         if key not in old:
             continue
         value = old[key].lower()
-        # skip_cutscenes is reported even at its default, 1: the player's cutscenes were skipped and now play
+        # skip_cutscenes is reported even at its default, 1: Start or Back skipped cutscenes and now does not
         if value == OLD_DEFAULTS[key] and key != "skip_cutscenes":
             continue
         if value in values:

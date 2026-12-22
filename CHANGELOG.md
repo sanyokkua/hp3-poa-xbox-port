@@ -7,7 +7,9 @@
 - Your saved games move to the new save folder unchanged. Nothing already there is overwritten.
 - Settings you had changed are carried over where this version has them; the old file is kept as `settings-0.1.ini`.
 - Not carried over, and named in the install log: the 1.5x resolution scale, the Fill picture, 60 fps, Bloom with ambient
-  occlusion, a vibration strength other than on or off, and Skip Cutscenes (cutscenes now play).
+  occlusion, and a vibration strength other than on or off.
+- Skip Cutscenes is now off unless you turn it on in the settings menu (Tweaks); in 0.1.2 it was on. If you had turned it
+  off, it stays off. With it on, press Start or Back in a story scene: the scene races by without sound to its own end.
 - If you never changed Effects, Bloom was on in 0.1.2 and is now off; you can turn it on in the settings menu.
 
 ## 0.1.2 (2026-11-28)

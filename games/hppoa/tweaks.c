@@ -11,11 +11,17 @@
  * the same as a movie that ran to its end. For a logo the first such ask stops the player with the game's own stop
  * 0x5DC90 (the tail of the StopMovie native 0x1AC080: teardown, the player's destructor, [0x364120] cleared) and
  * answers 0, so the script goes on as after the logo. Intro and the front end's movies play as before.
- */
+ *
+ * Skip Cutscenes (HPPOA_SKIP_CUTSCENES, live; rules in hppoa_logic.h). The game's own skip (0x61520) ends almost no
+ * scene, and forcing it (0x62170) drops the timeline's events still to come and runs the scene's "skip" script: 0.1.x
+ * found the dementor scene looping after it. So the scene is not cut short: a press of Start or Back lets the game run its own
+ * steps with no wait for the display (clock.c hppoa_fast), one frame in eight shown and the sound off, until the scene's
+ * own end. No step is added or made longer. */
 #define RECOMP_GENERATED_CODE 1   /* the register names (eax, esp, ...) */
 #include <stdio.h>
 #include <stdlib.h>
 #include "recomp_funcs.h"
+#include "clock.h"
 #include "devtools.h"
 #include "guest.h"
 #include "hppoa_logic.h"
@@ -61,5 +67,73 @@ int hppoa_movie_stop_logo(void)
     s_logo_live = 0;
     fprintf(stderr, "[logos] game %u ms: %s stopped (Skip Logo Movies)\n", MEM32(HPPOA_GAME_MS), s_logo_name);
     hppoa_guest_call(sub_0005DC90, 0x0005DC90u, 0, NULL, 0);   /* the player stop: no arguments */
+    return 1;
+}
+
+/* ---- Skip Cutscenes ------------------------------------------------------------------------------------------- */
+
+#define SCREEN_MODE 0x00394FA4u
+#define PAUSED      0x00394FA0u
+#define CUTSCENE    0x00365F34u   /* the cutscene manager 0x365EA8's active cutscene (+0x8C) */
+#define D3D_DEVICE  0x00275FE8u
+
+void xa2_set_mute(int on);   /* apu_xaudio2.h */
+
+/* hppoa_skip_cutscenes: defined with the row (options.cpp), -1 until read */
+static HppoaSkip s_skip;
+static int s_fast;           /* the host's side is on (from the tick after the press) */
+
+static int skip_cutscenes_on(void)
+{
+    if (hppoa_skip_cutscenes < 0)
+        hppoa_skip_cutscenes = env_on("HPPOA_SKIP_CUTSCENES");
+    return hppoa_skip_cutscenes;
+}
+
+static HppoaScene scene_now(void)
+{
+    HppoaScene s = { MEM32(SCREEN_MODE), MEM8(PAUSED), MEM32(CUTSCENE), 0, 0, MEM32(HPPOA_GAME_MS) };
+    if (s.cut) {
+        s.name = hppoa_scene_name(s.cut);
+        s.cut_ms = MEM32(s.cut + 4);   /* the scene's own time (0x62100) */
+    }
+    return s;
+}
+
+void hppoa_skip_pad(uint32_t state)
+{
+    HppoaScene now;
+    if (!skip_cutscenes_on() && !s_skip.on && !s_skip.hidden)
+        return;
+    now = scene_now();
+    MEM16(state + 4) = (uint16_t)hppoa_skip_press(&s_skip, skip_cutscenes_on(), &now, MEM16(state + 4));
+}
+
+void hppoa_skip_tick(void)
+{
+    static uint32_t from;
+    HppoaScene now;
+    if (!hppoa_on_game_thread() || (!s_skip.on && !s_fast))
+        return;
+    now = scene_now();
+    hppoa_skip_ended(&s_skip, &now);
+    if (s_skip.on == s_fast || !hppoa_fast(s_skip.on))
+        return;
+    s_fast = s_skip.on;
+    xa2_set_mute(s_fast);
+    if (s_fast) {
+        from = now.game_ms;
+        fprintf(stderr, "[cutscene] game %u ms: skipping (Skip Cutscenes; screen %u, cutscene %08X)\n", now.game_ms,
+                now.screen, now.cut);
+    } else
+        fprintf(stderr, "[cutscene] game %u ms: the scene is over after %u ms of game time (screen %u, cutscene %08X)\n",
+                now.game_ms, now.game_ms - from, now.screen, now.cut);
+}
+
+int hppoa_skip_swap(uint32_t flags)
+{
+    if (!hppoa_on_game_thread() || (!s_fast && !s_skip.left_out) || !hppoa_skip_present(&s_skip, flags))
+        return 0;
+    eax = MEM32(MEM32(D3D_DEVICE) + 0x2478u);   /* Swap's answer: the device's swap count */
     return 1;
 }

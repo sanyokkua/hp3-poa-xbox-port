@@ -62,6 +62,7 @@
 #include "devtools.h"
 #include "guest.h"
 #include "hppoa_logic.h"
+#include "tweaks.h"
 
 #define CLOCK         0x0038BA6Cu
 #define TICKS100      0x003836C0u
@@ -221,6 +222,20 @@ void hppoa_worker_started(uint32_t slot)
         atomic_store(&s_started[slot], 1);
 }
 
+static _Atomic int s_fast;                      /* Skip Cutscenes is running the game ahead of the host's time */
+
+/* The waits below look again after this long; while skipping, sooner: they run at every step. */
+static void nap(void)
+{
+    struct timespec d = { 0, atomic_load(&s_fast) ? 100000L : 1000000L };
+    nanosleep(&d, NULL);
+}
+
+static int naps(int ms)
+{
+    return atomic_load(&s_fast) ? ms * 10 : ms;
+}
+
 int hppoa_sync_loads_on(void)
 {
     static int on = -1;
@@ -230,7 +245,7 @@ int hppoa_sync_loads_on(void)
         if (on)
             fprintf(stderr, "[sync] the game thread waits for the archive workers at each tick and wait poll\n");
     }
-    return on;
+    return on || atomic_load(&s_fast);
 }
 
 static int worker_slot(uint32_t obj)
@@ -268,14 +283,26 @@ static int audio_behind(void)
     return atomic_load(&s_au_based) && atomic_load(&s_au_rounds) < audio_due();
 }
 
+/* The worker's deadline [0x383E30] moves 10 ms a round; it sleeps until it. After a skip the deadline is ahead of the
+ * host by all the time skipped (it would sleep that long, the sound standing still): the worker's own thread, just
+ * before it reads the deadline, sets it to now. */
+static _Atomic int s_au_ahead;
+static uint32_t audio_host_paced(uint32_t host)
+{
+    if (atomic_exchange(&s_au_ahead, 0))
+        MEM32(0x00383E30u) = host;
+    return host;
+}
+
 uint32_t hppoa_audio_round(uint32_t host)
 {
     static _Atomic int said, late;
-    struct timespec d = { 0, 1000000L };
     unsigned long n;
     int t, depth;
-    if (!sl_lock_on() || !hppoa_sync_loads_on() || hppoa_on_game_thread())
+    if (hppoa_on_game_thread())
         return host;
+    if (!sl_lock_on() || !hppoa_sync_loads_on())
+        return audio_host_paced(host);
     if (xbox_cs_held() > 0) {
         if (atomic_fetch_add(&said, 1) < 5)
             fprintf(stderr, "[sync] the audio worker's round ends with %ld guest lock(s) held: host paced\n", xbox_cs_held());
@@ -288,12 +315,14 @@ uint32_t hppoa_audio_round(uint32_t host)
         atomic_store(&s_au_based, 1);
         fprintf(stderr, "[sync] the audio worker's rounds follow the lock's 100 Hz count\n");
     }
-    for (t = 0; t < 250 && !hppoa_audio_go(atomic_load(&s_sync_all), n, audio_due()); t++) {
+    for (t = 0; t < naps(250) && hppoa_sync_loads_on() && !hppoa_audio_go(atomic_load(&s_sync_all), n, audio_due()); t++) {
         depth = xbox_gil_suspend();
-        nanosleep(&d, NULL);
+        nap();
         xbox_gil_resume(depth);
     }
-    if (t >= 250 && atomic_fetch_add(&late, 1) < 10)
+    if (!hppoa_sync_loads_on())
+        return audio_host_paced(host);   /* the skip ended meanwhile */
+    if (t >= naps(250) && atomic_fetch_add(&late, 1) < 10)
         fprintf(stderr, "[sync] audio round %lu waited 250 ms for a lock-free point: runs on the host's time\n", n);
     return MEM32(0x00383E30u);   /* its own deadline: no sleep before the next round */
 }
@@ -389,7 +418,6 @@ static int io_busy(void)
 void hppoa_worker_gate(uint32_t queue)
 {
     static _Atomic int said_cs, said_late;
-    struct timespec d = { 0, 1000000L };
     int k = worker_slot(queue - 0x14u + 0x84u), n, depth;
     if (k < 0 || !sl_lock_on() || !hppoa_sync_loads_on())
         return;
@@ -398,19 +426,19 @@ void hppoa_worker_gate(uint32_t queue)
             fprintf(stderr, "[sync] worker %d with %ld guest lock(s) held: not held back\n", k, xbox_cs_held());
         return;
     }
-    for (n = 0; n < 5000 && !hppoa_gate_open(atomic_load(&s_sync_all), atomic_load(&s_wait_slot), k); n++) {
+    for (n = 0; n < naps(5000) && hppoa_sync_loads_on() &&
+                !hppoa_gate_open(atomic_load(&s_sync_all), atomic_load(&s_wait_slot), k); n++) {
         depth = xbox_gil_suspend();
-        nanosleep(&d, NULL);
+        nap();
         xbox_gil_resume(depth);
     }
-    if (n >= 5000 && atomic_fetch_add(&said_late, 1) < 10)
+    if (n >= naps(5000) && hppoa_sync_loads_on() && atomic_fetch_add(&said_late, 1) < 10)
         fprintf(stderr, "[sync] worker %d held 5 s: let go (no lock-free point came)\n", k);
 }
 
 static void sync_io(const char *where)
 {
     static int said_cs, said_late;
-    struct timespec d = { 0, 1000000L };
     int n, depth, quiet = 0;
     if (!hppoa_sync_loads_on() || !hppoa_on_game_thread())
         return;
@@ -422,7 +450,7 @@ static void sync_io(const char *where)
     }
     atomic_store(&s_wait_slot, -1);
     apu_sync();
-    for (n = 0; n < 1500 && quiet < 2; n++) {
+    for (n = 0; n < naps(1500) && quiet < 2; n++) {
         quiet = io_busy() ? 0 : quiet + 1;   /* idle twice in a row: a read just asked for has woken its worker */
         if (quiet == 2)
             break;
@@ -430,11 +458,11 @@ static void sync_io(const char *where)
             return;                          /* nothing was running: no wait */
         atomic_store(&s_sync_all, 1);        /* held completions go now, while the game thread waits */
         depth = xbox_gil_suspend();
-        nanosleep(&d, NULL);
+        nap();
         xbox_gil_resume(depth);
     }
     atomic_store(&s_sync_all, 0);
-    if (n >= 1500 && said_late++ < 10) {
+    if (n >= naps(1500) && said_late++ < 10) {
         uint32_t pool = MEM32(0x00383938u), k, w;
         fprintf(stderr, "[sync] %s: the archive workers still busy after 1.5 s: the game polls them;", where);
         for (k = 0; k < 32; k++) {
@@ -445,6 +473,38 @@ static void sync_io(const char *where)
         }
         fputc('\n', stderr);
     }
+}
+
+/* Skip Cutscenes (tweaks.c). Under the step lock a present moves the game's time by its two vblanks whatever the host
+ * does, so the game runs the same steps when the presents do not wait for the display. What other threads do has to keep
+ * up with that time instead of the host's, as in a proof run: the archive workers' reads, the audio worker's rounds and
+ * the APU (a line of speech started in the scene ends at its own time, and none is left over after it). On and off at a
+ * tick on the game thread with no guest lock held; 0: not now. Proof runs have all of it on already. */
+int hppoa_fast(int on)
+{
+    static int apu_ours;
+    if (!sl_lock_on() || xbox_cs_held() > 0)
+        return 0;
+    if (on) {
+        if (!hppoa_sync_loads_on())
+            atomic_store(&s_au_based, 0);   /* the audio worker's rounds are counted from its next one */
+        atomic_store(&s_fast, 1);
+        apu_ours = !s_apu_on;
+        apu_start();
+        return 1;
+    }
+    atomic_store(&s_fast, 0);
+    if (apu_ours && s_apu_on) {
+        mcpx_apu_ff_stop();
+        s_apu_on = 0;
+    }
+    apu_ours = 0;
+    if (!hppoa_sync_loads_on()) {
+        atomic_store(&s_au_based, 0);
+        atomic_store(&s_au_ahead, 1);
+        atomic_store(&s_wait_slot, -1);
+    }
+    return 1;
 }
 
 /* The archive request poll 0x14AA70 (handle) on the game thread: from the request wait's end (0x14AEAD) the wait is
@@ -506,6 +566,7 @@ void hppoa_tick_enter(uint32_t ret)
     static unsigned long load_ticks;
     if (!sl_lock_on() || !hppoa_on_game_thread())
         return;
+    hppoa_skip_tick();
     sync_io("clock tick");
     s_pass++;
     if (lock_trace() && sl_race_steps() >= 0 && sl_race_steps() < 12)
@@ -653,6 +714,11 @@ static uint32_t name_hash(uint32_t va)
     return h;
 }
 
+uint32_t hppoa_scene_name(uint32_t cut)
+{
+    return guest_obj(cut, 0x24 + 96) ? name_hash(cut + 0x24) : 0;
+}
+
 /* The clock's count and ms count from the chapter start (the menus before it take as long as the host's presses). */
 static void hppoa_step_fields(FILE *log)
 {
@@ -664,7 +730,7 @@ static void hppoa_step_fields(FILE *log)
     }
     fprintf(log, "c%u g%u s%u f%u fl%u tf%08x cut%08x crt%08x pm%08x tb%08x mt%u,%08x pt%08x", MEM32(CLOCK) - c0,
             MEM32(CLOCK + 4) - g0, MEM32(CLOCK + 8), MEM32(CLOCK + 0x14), MEM32(CLOCK + 0x18), MEM32(TIME_FACTOR),
-            guest_obj(cut, 0x24 + 96) ? name_hash(cut + 0x24) : 0, ptd ? MEM32(ptd + 0x14) : 0, MEM32(PARK_MILLER), MEM32(TB_LCG),
+            hppoa_scene_name(cut), ptd ? MEM32(ptd + 0x14) : 0, MEM32(PARK_MILLER), MEM32(TB_LCG),
             MEM32(MT_COUNT), hppoa_words_hash(2166136261u, (const uint32_t *)XBOX_PTR(MT_STATE), 624),
             MEM32(PARTICLE_LCG));
     /* once the character is placed (before it, the handle names a front-end object whose words follow the menus) */

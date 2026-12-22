@@ -87,6 +87,10 @@ void sub_0026A610(void)
 {
     hppoa_swap(MEM32(esp + 4));
     hppoa_view_frame();
+    if (hppoa_skip_swap(MEM32(esp + 4))) {   /* Skip Cutscenes: this frame is not shown */
+        esp += 8;
+        return;
+    }
     sub_0026A610_gen();
 }
 
@@ -339,6 +343,7 @@ void sub_002C0BA6(void)
     if (handle == first) {
         hppoa_pause_pad(state);   /* first: the settings menu's pause press is recorded and replayed with the pad */
         hppoa_pad_state(state);
+        hppoa_skip_pad(state);    /* last: the record keeps the press that the game does not see */
     }
 }
 

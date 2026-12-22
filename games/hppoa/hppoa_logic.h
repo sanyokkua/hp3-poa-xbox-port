@@ -482,4 +482,63 @@ static inline void hppoa_unpatch(HppoaPatches *p)
     }
 }
 
+/* Skip Cutscenes (tweaks.c). A press of Start or Back in a story scene makes the host stop waiting for the display: the
+ * game runs its own steps, the same ones, as fast as the host can. The scene ends where it would have ended, after the
+ * same steps, so nothing after it differs from a scene that was watched.
+ * A scene is a cutscene (the manager 0x365EA8's active object, +0x8C) or a level script with the bars up (screen
+ * widescreen, 11, no cutscene object); only on the play screens (ig 8, widescreen 11) and not paused. */
+enum { HPPOA_SCREEN_IG = 8, HPPOA_SCREEN_BARS = 11, HPPOA_SKIP_BUTTONS = 0x0030 /* Start, Back */,
+       HPPOA_SKIP_SHOW_EVERY = 8, HPPOA_SKIP_MAX_MS = 600000 };
+typedef struct { uint32_t screen, paused, cut, name /* a hash of its package name */, cut_ms, game_ms; } HppoaScene;
+typedef struct { int on, frames, left_out; uint32_t held, hidden; HppoaScene at; } HppoaSkip;
+
+static inline int hppoa_scene_skippable(const HppoaScene *s)
+{
+    if (s->paused)
+        return 0;
+    return s->screen == HPPOA_SCREEN_BARS || (s->screen == HPPOA_SCREEN_IG && s->cut != 0);
+}
+
+/* One pad poll: the buttons the game gets. A press that starts the skip is hidden from the game until it is let go
+ * (Start would pause, Back would open the inventory once the scene is over). */
+static inline uint32_t hppoa_skip_press(HppoaSkip *k, int enabled, const HppoaScene *now, uint32_t buttons)
+{
+    uint32_t down = buttons & HPPOA_SKIP_BUTTONS, fresh = down & ~k->held;
+    k->held = down;
+    k->hidden &= down;
+    if (enabled && fresh && (k->on || hppoa_scene_skippable(now))) {
+        if (!k->on) {
+            k->on = 1;
+            k->frames = 0;
+            k->at = *now;
+        }
+        k->hidden |= fresh;
+    }
+    return buttons & ~k->hidden;
+}
+
+/* Once a game tick: 1 = the scene the press was for is over (told once). The next scene needs a press of its own. The
+ * pool may give the next cutscene the same object, so the package name and the cutscene's own time count too. */
+static inline int hppoa_skip_ended(HppoaSkip *k, const HppoaScene *now)
+{
+    if (!k->on)
+        return 0;
+    if (hppoa_scene_skippable(now) && now->cut == k->at.cut && now->name == k->at.name &&
+        now->cut_ms >= k->at.cut_ms && now->game_ms - k->at.game_ms < HPPOA_SKIP_MAX_MS) {
+        k->at.cut_ms = now->cut_ms;
+        return 0;
+    }
+    k->on = 0;
+    return 1;
+}
+
+/* D3D Swap (flags) while skipping: 1 = leave it out. One frame in HPPOA_SKIP_SHOW_EVERY is shown; the frame's second
+ * Swap (4) goes with its first. */
+static inline int hppoa_skip_present(HppoaSkip *k, uint32_t flags)
+{
+    if (hppoa_swap_is_frame(flags))
+        k->left_out = k->on && ++k->frames % HPPOA_SKIP_SHOW_EVERY != 0;
+    return k->left_out;
+}
+
 #endif
