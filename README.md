@@ -43,7 +43,13 @@ M1 Pro, with sound. Saving and loading work.
 - It is an experiment, worked on when time allows; it is **not actively supported**.
 - The rest of the school year has not been played on the Mac yet. If something breaks, the log (Settings > Advanced > Logs)
   says where; please attach it to an issue.
-- **4:3 only** (no widescreen).
+- **Known issues of the 0.2.0 work:**
+  - **It feels less smooth and slower to react than Chamber of Secrets or Sorcerer's Stone**, also at a steady 30 fps. This game
+    runs at 30 fps, as on the Xbox; those run at 60. The delay from the pad to the picture is being looked into.
+  - **60 fps (Tweaks) is experimental and changes the game;** it is off by default and not fully checked.
+  - **Loading and skipped cutscenes** can drop well below 30 fps.
+  - **Picture 16:9 and Screen are experimental:** a character at the far left or right edge can appear late when the camera
+    turns. 4:3 is not affected.
 - Apple Silicon and **macOS 15 or newer** only, and only the **Xbox USA disc** (the PAL edition is not supported).
 
 How it was made, step by step: [docs/PORTING.md](docs/PORTING.md). Changes per version: [CHANGELOG.md](CHANGELOG.md).
