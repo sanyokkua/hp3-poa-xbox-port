@@ -282,12 +282,13 @@ static inline int hppoa_spin_poll(HppoaSpin *s, uint32_t site, unsigned long pas
     return 1;
 }
 
-/* Load sync: an archive worker slot is busy while started and with a queue or a request in hand that is a real one (a
- * guest address; a slot that streams for good holds -2 there and never goes idle) and not idle in its wait. */
+/* Load sync: an archive worker slot (its thread started) is busy unless it is idle in its wait with an empty queue:
+ * the request in hand is cleared before the worker runs the request's callback (0x14A957), so only the idle wait says
+ * the whole request is done. `in_hand` is kept for the log. */
 static inline int hppoa_worker_busy(uint32_t started, int idle, uint32_t queued, uint32_t in_hand)
 {
-    int real = (in_hand >= 0x00010000u && in_hand < 0x08000000u) || (in_hand >= 0x80000000u && in_hand < 0x84000000u);
-    return started == 1 && (queued || (real && !idle));
+    (void)in_hand;
+    return started == 1 && (queued || !idle);
 }
 
 /* HPPOA_SEED: every generator's state at New Game's chapter start, from one value (none is seeded from time; they only
@@ -318,14 +319,25 @@ static inline void hppoa_mt_fill(uint32_t seed, uint32_t w[624])
         w[i] = w[i - 1] * 0x10DCDu;
 }
 
-/* FNV-1a over 32-bit words, skipping those that look like guest heap pointers (aligned, 0x10000-0x7FFFFFF), which
+/* FNV-1a over 32-bit words, every one (the twister's state: any value is state) */
+static inline uint32_t hppoa_words_hash(uint32_t h, const uint32_t *w, unsigned n)
+{
+    unsigned i, b;
+    for (i = 0; i < n; i++)
+        for (b = 0; b < 4; b++)
+            h = (h ^ ((w[i] >> (8 * b)) & 0xFFu)) * 16777619u;
+    return h;
+}
+
+/* FNV-1a over 32-bit words, skipping those that look like guest heap pointers (aligned, 0x10000-0x7FFFFFF or the
+ * 0x80000000 view), which
  * follow allocations rather than state. */
 static inline uint32_t hppoa_state_hash(uint32_t h, const uint32_t *w, unsigned n)
 {
     unsigned i, b;
     for (i = 0; i < n; i++) {
         uint32_t v = w[i];
-        if (v >= 0x00010000u && v < 0x08000000u && (v & 3u) == 0)
+        if (((v >= 0x00010000u && v < 0x08000000u) || (v >= 0x80000000u && v < 0x84000000u)) && (v & 3u) == 0)
             continue;
         for (b = 0; b < 4; b++)
             h = (h ^ ((v >> (8 * b)) & 0xFFu)) * 16777619u;

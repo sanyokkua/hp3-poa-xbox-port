@@ -40,8 +40,8 @@
  * step, +0x18 floor), TimeFactor [0x3676D8], the active cutscene [0x365EA8+0x8C], every generator (CRT rand of the game
  * thread [ptd+0x14], Park-Miller [0x300E88], Tb's LCG [0x385D74], the twister's count [0x30B200] and a hash of its 624
  * words, the particle LCG [0x300E38]), and the active character ([[0x3660C8]+0xE6] through
- * 0x3BDCF0): its position +0x4EC/+0x4F0/+0x4F4 as hex and a hash of its first 0xE40 bytes (pointers left
- * out); counts and pointers relative to the chapter start or as hashes (a replay's menus shape the heap
+ * 0x3BDCF0) once placed: its position +0x4EC/+0x4F0/+0x4F4 as hex and a hash of +0x4C0..+0x5C0 (pointers left
+ * out; the whole object holds tables that follow the heap); counts and pointers relative to the chapter start or as hashes (a replay's menus shape the heap
  * differently). HPPOA_PAD_RECORD / HPPOA_PAD_REPLAY: pad 1 by its reads since the chapter start's first tick. HPPOA_SEED=<hex>
  * at the chapter start: every generator set from it (hppoa_logic.h hppoa_seed_values); none is seeded from time, so
  * this only removes the draws the menus made before. */
@@ -73,7 +73,14 @@
 #define PARTICLE_LCG  0x00300E38u
 
 #define RET_RUNNER_TICK 0x00115CF9u   /* 0x1A7450 from the task runner */
-#define OBJ_HASH_BYTES  0xE40u
+#define OBJ_HASH_FROM   0x4C0u     /* the character's state hashed in the step log: the words around its position */
+#define OBJ_HASH_END    0x5C0u
+
+/* a guest object of n bytes at va inside the title's memory, either view (the step log reads nothing outside it) */
+static int guest_obj(uint32_t va, uint32_t n)
+{
+    return (va >= 0x00010000u && va < 0x08000000u - n) || (va >= 0x80000000u && va < 0x84000000u - n);
+}
 
 int  xbox_gil_suspend(void);
 void xbox_gil_resume(int depth);
@@ -183,6 +190,13 @@ static void sleep_host_vblank(void)
  * the archive request wait's poll (0x14AE6F, reached with one lock held) left a queued request unserved for the full
  * 1.5 s, so that poll stays the game's. */
 long xbox_cs_held(void);
+
+/* HPPOA_SEED set to a value: proof mode (steplock.c reseeds only then) */
+static int seed_set(void)
+{
+    const char *e = getenv("HPPOA_SEED");
+    return e && *e;
+}
 static _Atomic int s_idle[32], s_started[32];   /* by slot: in the idle wait; its thread started (0x14A650) */
 
 void hppoa_worker_started(uint32_t slot)
@@ -196,7 +210,7 @@ int hppoa_sync_loads_on(void)
     static int on = -1;
     if (on < 0) {
         const char *e = getenv("HPPOA_SYNC_LOADS");
-        on = e && *e ? *e != '0' : getenv("HPPOA_SEED") != NULL;
+        on = e && *e ? *e != '0' : seed_set();
         if (on)
             fprintf(stderr, "[sync] the game thread waits for the archive workers at each tick and wait poll\n");
     }
@@ -321,7 +335,7 @@ void hppoa_dispatch(uint32_t site)
     if (lock_trace() && site == 0x0013A0B8u) {
         static int said;
         uint32_t o = MEM32(0x003832D4u);
-        if (o && !said++)
+        if (guest_obj(o, 4) && guest_obj(MEM32(o), 0x20) && !said++)
             fprintf(stderr, "[lock] package wait: object %08X, its +0x10 %08X, +0x1C %08X\n", o,
                     MEM32(MEM32(o) + 0x10), MEM32(MEM32(o) + 0x1C));
     }
@@ -406,12 +420,14 @@ static void hppoa_step_fields(FILE *log)
     }
     fprintf(log, "c%u g%u s%u f%u fl%u tf%08x cut%08x crt%08x pm%08x tb%08x mt%u,%08x pt%08x", MEM32(CLOCK) - c0,
             MEM32(CLOCK + 4) - g0, MEM32(CLOCK + 8), MEM32(CLOCK + 0x14), MEM32(CLOCK + 0x18), MEM32(TIME_FACTOR),
-            cut ? name_hash(cut + 0x24) : 0, ptd ? MEM32(ptd + 0x14) : 0, MEM32(PARK_MILLER), MEM32(TB_LCG),
-            MEM32(MT_COUNT), hppoa_state_hash(2166136261u, (const uint32_t *)XBOX_PTR(MT_STATE), 624),
+            guest_obj(cut, 0x24 + 96) ? name_hash(cut + 0x24) : 0, ptd ? MEM32(ptd + 0x14) : 0, MEM32(PARK_MILLER), MEM32(TB_LCG),
+            MEM32(MT_COUNT), hppoa_words_hash(2166136261u, (const uint32_t *)XBOX_PTR(MT_STATE), 624),
             MEM32(PARTICLE_LCG));
-    if (obj >= 0x00010000u && obj < 0x08000000u)
+    /* once the character is placed (before it, the handle names a front-end object whose words follow the menus) */
+    if (guest_obj(obj, OBJ_HASH_END) && (MEM32(obj + 0x4EC) | MEM32(obj + 0x4F0) | MEM32(obj + 0x4F4)))
         fprintf(log, " pl %08x,%08x,%08x:%08x", MEM32(obj + 0x4EC), MEM32(obj + 0x4F0), MEM32(obj + 0x4F4),
-                hppoa_state_hash(2166136261u, (const uint32_t *)XBOX_PTR(obj), OBJ_HASH_BYTES / 4));
+                hppoa_state_hash(2166136261u, (const uint32_t *)XBOX_PTR(obj + OBJ_HASH_FROM),
+                                 (OBJ_HASH_END - OBJ_HASH_FROM) / 4));
 }
 
 const StepLockAddrs game_steplock_addrs = {
@@ -458,7 +474,7 @@ static void align_lock(void)
 
 void hppoa_chapter_start(void)
 {
-    int proof = getenv("HPPOA_SEED") && sl_lock_on() && hppoa_on_game_thread();
+    int proof = seed_set() && sl_lock_on() && hppoa_on_game_thread();
     if (proof)
         align_lock();
     sl_race_start();

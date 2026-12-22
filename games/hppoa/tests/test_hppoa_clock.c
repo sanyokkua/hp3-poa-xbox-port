@@ -135,13 +135,11 @@ int main(void)
         CHECK(hppoa_spin_poll(&s, 0x61215u, 2));
     }
 
-    /* load sync: a worker counts as busy unless idle in its wait with nothing queued or in hand; unstarted slots never */
+    /* load sync: a worker counts as busy unless idle in its wait with nothing queued; unstarted slots never */
     CHECK(!hppoa_worker_busy(1, 1, 0, 0));
     CHECK(hppoa_worker_busy(1, 0, 0, 0x80001000u));
     CHECK(hppoa_worker_busy(1, 1, 1, 0));
-    CHECK(!hppoa_worker_busy(1, 1, 0, 0x80001000u));
-    CHECK(!hppoa_worker_busy(1, 0, 0, 0));             /* between a request and the wait */
-    CHECK(!hppoa_worker_busy(1, 0, 0, 0xFFFFFFFEu));   /* a slot that streams for good */
+    CHECK(hppoa_worker_busy(1, 0, 0, 0));              /* the callback runs after the request is cleared */
     CHECK(!hppoa_worker_busy(0, 0, 3, 0));
 
     /* seeds: fixed per value, different per value, Park-Miller's stored word unmasks into [1, 2^31 - 2] */
@@ -176,6 +174,10 @@ int main(void)
                  c[3] = { 0x3F800001u, 0x00123450u, 7 };
         CHECK(hppoa_state_hash(2166136261u, a, 3) == hppoa_state_hash(2166136261u, b, 3));
         CHECK(hppoa_state_hash(2166136261u, a, 3) != hppoa_state_hash(2166136261u, c, 3));
+        b[1] = 0x821FE220u;   /* the same pointer through the 0x80000000 view */
+        CHECK(hppoa_state_hash(2166136261u, a, 3) == hppoa_state_hash(2166136261u, b, 3));
+        b[1] = 0x00234560u;
+        CHECK(hppoa_words_hash(2166136261u, a, 3) != hppoa_words_hash(2166136261u, b, 3));   /* every word counts */
     }
 
     if (fails)
