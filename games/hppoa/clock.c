@@ -499,6 +499,16 @@ void hppoa_card_poll(void)
                 MEM32(0x003C2DE8u) ? "answered" : "no answer", waits);
 }
 
+/* Proof mode: the chapter's load runs from the chapter start to its first world tick (the task runner's, step 0),
+ * and how much lock time it takes still follows the host (its reads, the wait loops' polls between them). That step is
+ * the 100 ms cap in every run, but the lock's phase there (against the vblanks and the ms) would set the later 33/34
+ * steps. So at that tick, after its load tick rule, the clocks are aligned again as at the chapter start, the game's
+ * tick origin kept. */
+static int s_realign;
+static void align_lock(void);
+static void align_clocks(int first_tick);
+static void audio_align(void);
+
 void hppoa_tick_enter(uint32_t ret)
 {
     static unsigned long load_ticks;
@@ -518,6 +528,12 @@ void hppoa_tick_enter(uint32_t ret)
         if (++load_ticks <= 3 || load_ticks % 1000 == 0 || lock_trace())
             fprintf(stderr, "[lock] load tick %lu (no present since the last tick, game %u ms): one frame\n",
                     load_ticks, MEM32(CLOCK + 4));
+    }
+    if (s_realign && ret == RET_RUNNER_TICK) {
+        s_realign = 0;
+        align_lock();
+        align_clocks(1);
+        audio_align();
     }
     hppoa_tick_done(&s_rule, sl_lock_ticks(60000));
     atomic_store(&s_wait_slot, -1);   /* a read wait never spans a tick */
@@ -678,7 +694,7 @@ const StepLockAddrs game_steplock_addrs = {
  * a replay whose menus took another number of frames starts the chapter in the same state. The game's ms stays (only
  * its sub-ms part: the wrapper's base [0x38BA90] moves so the counter is on a whole ms); the 100 Hz counters and the
  * locked GetTickCount go on from their values with a new origin (at most one count late once). */
-static void align_clocks(void)
+static void align_clocks(int first_tick)
 {
     uint64_t v, base = (uint64_t)MEM32(0x0038BA94u) << 32 | MEM32(0x0038BA90u), u;
     uint32_t tpm = MEM32(CLOCK + 0xC), was0 = MEM32(TICKS100), was4 = MEM32(SVC_CLOCK), now, k, lag = 0;
@@ -695,9 +711,11 @@ static void align_clocks(void)
         uint64_t b = v - (v - base) / tpm * tpm;
         MEM32(0x0038BA90u) = (uint32_t)b;
         MEM32(0x0038BA94u) = (uint32_t)(b >> 32);
-        /* the tick's origin (+0x10): the next step is the time from here, not what the menus left behind */
+        /* the tick's origin (+0x10): the next step is the time from here, not what the menus left behind (at the
+         * first world tick it stays: the load before it gives that step its 100 ms cap in every run) */
         lag = (uint32_t)((v - b) / tpm) - MEM32(CLOCK + 0x10) - MEM32(CLOCK + 4);
-        MEM32(CLOCK + 0x10) = (uint32_t)((v - b) / tpm) - MEM32(CLOCK + 4);
+        if (!first_tick)
+            MEM32(CLOCK + 0x10) = (uint32_t)((v - b) / tpm) - MEM32(CLOCK + 4);
     }
     /* the timed services' phase against the 100 Hz clock (hppoa_logic.h hppoa_rebase_due) */
     for (k = 0, now = MEM32(SVC_CLOCK); k < 16; k++) {
@@ -707,9 +725,9 @@ static void align_clocks(void)
             moved++;
         }
     }
-    fprintf(stderr, "[lock] chapter start: clocks aligned (lock units %llu, vblanks %llu; 100 Hz %u/%u; tick lag %d ms; "
-            "%d services rephased)\n", (unsigned long long)u, (unsigned long long)sl_lock_vblanks(), was0, was4, (int)lag,
-            moved);
+    fprintf(stderr, "[lock] %s: clocks aligned (lock units %llu, vblanks %llu; 100 Hz %u/%u; tick lag %d ms; "
+            "%d services rephased)\n", first_tick ? "first world tick" : "chapter start", (unsigned long long)u,
+            (unsigned long long)sl_lock_vblanks(), was0, was4, (int)lag, moved);
 }
 
 /* Proof mode: the lock's own state is made the same first. A wait loop's advance may have left its time between two
@@ -731,8 +749,9 @@ void hppoa_chapter_start(void)
     sl_race_load();   /* HPPOA_SEED: hppoa_seed, then the clocks' phase */
     if (proof && !s_seed_pending) {
         sync_io("chapter start");
-        align_clocks();
+        align_clocks(0);
         audio_align();
+        s_realign = 1;
         if (hppoa_sync_loads_on() && xbox_cs_held() == 0)
             apu_start();
     }
