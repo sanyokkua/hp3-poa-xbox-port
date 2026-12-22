@@ -278,7 +278,7 @@ static void *guest_at(uint32_t a) { return (void *)XBOX_PTR(a); }
  * 0x125A00 (this = object+8: object, 1) samples the object's tracks into its bones: it writes each bone's matrix and the
  * buffer 0x37A02C, nothing else (HPPOA_POSE_CHECK=1 compares). object +0xC0 -> { bones, count (16 bits) }. */
 #define POSE_BUFFER 0x0037A02Cu
-#define POSE_BUFFER_BYTES 0x40F0u   /* up to 0x37E11C, the flag that it is set up */
+#define POSE_BUFFER_BYTES 0x40DCu   /* up to 0x37E108, a set of flags made once at the start */
 
 static struct {
     uint32_t bone[HPPOA_BONES], n;
