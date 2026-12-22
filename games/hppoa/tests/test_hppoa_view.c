@@ -150,6 +150,28 @@ static void test_sides(void)
     CHECK(!hppoa_view_retest(0x80u, 0, 0x80002000u, 1));
 }
 
+static uint8_t s_ram[0x1000];
+static void *ram_at(uint32_t a) { return s_ram + a; }
+
+/* the bones come back byte for byte after a new pose and a draw; the words outside the kept part are nobody's here */
+static void test_bones(void)
+{
+    static uint8_t keep[HPPOA_BONES][HPPOA_BONE_BYTES], before[sizeof s_ram];
+    uint32_t bone[3] = { 0x100, 0x1C0, 0x400 }, many[HPPOA_BONES + 1] = { 0 };
+
+    for (unsigned i = 0; i < sizeof s_ram; i++)
+        s_ram[i] = (uint8_t)(i * 7 + 3);
+    memcpy(before, s_ram, sizeof before);
+    CHECK(hppoa_bones_copy(keep, bone, 3, 0, ram_at));
+    for (unsigned i = 0; i < 3; i++)
+        memset(s_ram + bone[i] + 0x10, 0xEE, 0x50);
+    CHECK(hppoa_bones_copy(keep, bone, 3, 1, ram_at));
+    CHECK(!memcmp(before, s_ram, sizeof before));
+    CHECK(!hppoa_bones_copy(keep, many, 0, 0, ram_at));
+    CHECK(!hppoa_bones_copy(keep, many, HPPOA_BONES + 1, 0, ram_at));
+    CHECK(!memcmp(before, s_ram, sizeof before));
+}
+
 int main(void)
 {
     test_wide();
@@ -160,6 +182,7 @@ int main(void)
     test_restore();
     test_clip();
     test_sides();
+    test_bones();
     if (fails)
         return 1;
     printf("hppoa view ok\n");

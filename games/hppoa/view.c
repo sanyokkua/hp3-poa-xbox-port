@@ -22,12 +22,10 @@
  *   sides       the game's culls test against the 4:3 view x projection. Widened for drawing only: the test of an object's
  *               pieces inside the draw walk 0x41FD0; the test of a whole object, repeated by its draw step 0x2C950 with
  *               its two result words put back; the walk through the doors 0x52020, whose matrix 0x2FAA78 is its own.
- *               HPPOA_VIEW_SIDES=<sum of 1 pieces, 2 objects, 4 doors> takes them one by one (default 7);
- *               8 (being tried): objects with a pose too, in the pose the 4:3 view last gave them.
+ *               HPPOA_VIEW_SIDES=<sum of 1 pieces, 2 objects, 4 doors> takes them one by one, for tests;
+ *               8: objects with a pose too (default: all). The game gives an object a new pose (0x125A00) only when the
+ *               4:3 view sees it, and the bones are game state: side_pose() does it for the picture and puts them back.
  *   parked 2D   what lies beside the title's 640 wide screen is cut off there, as the Xbox's screen edge does.
- *
- * Not done: an object with a pose (a character) outside the 4:3 view stays missing at the sides: the pose update 0x125A00
- * runs only for what the 4:3 view sees, and it is game state.
  */
 #define RECOMP_GENERATED_CODE 1
 #include <stdint.h>
@@ -222,7 +220,7 @@ static int sides(int part)
     static int on = -1;
     if (on < 0) {
         const char *v = getenv("HPPOA_VIEW_SIDES");
-        on = v && *v ? atoi(v) : 7;
+        on = v && *v ? atoi(v) : 15;
     }
     return (on & part) != 0;
 }
@@ -273,6 +271,130 @@ static void log_posed(uint32_t obj, uint32_t pose, uint32_t flags)
     seen[k].frame = s_frames;
 }
 
+static void *guest_at(uint32_t a) { return (void *)XBOX_PTR(a); }
+
+/* ---- a new pose for one picture ----
+ *
+ * 0x125A00 (this = object+8: object, 1) samples the object's tracks into its bones: it writes each bone's matrix and the
+ * buffer 0x37A02C, nothing else (HPPOA_POSE_CHECK=1 compares). object +0xC0 -> { bones, count (16 bits) }. */
+#define POSE_BUFFER 0x0037A02Cu
+#define POSE_BUFFER_BYTES 0x40F0u   /* up to 0x37E11C, the flag that it is set up */
+
+static struct {
+    uint32_t bone[HPPOA_BONES], n;
+    uint8_t keep[HPPOA_BONES][HPPOA_BONE_BYTES], buffer[POSE_BUFFER_BYTES];
+} s_pose;
+
+static struct { uint32_t at, n; uint8_t was[0x300]; } s_part[1024];   /* HPPOA_POSE_CHECK */
+static unsigned s_parts;
+
+static void check_part(uint32_t at, uint32_t n)
+{
+    if (at < 0x10000u || s_parts == sizeof s_part / sizeof s_part[0])
+        return;
+    s_part[s_parts].at = at;
+    s_part[s_parts].n = n;
+    memcpy(s_part[s_parts++].was, guest_at(at), n);
+}
+
+/* the object, its bones, its tracks and the random numbers' states, before; a line for each new kind of sampler */
+static void check_begin(uint32_t obj)
+{
+    static uint32_t known[64];
+    static unsigned n_known;
+    uint32_t t = obj + 0x40, layer, k, i;
+
+    s_parts = 0;
+    check_part(obj, 0x300);
+    check_part(0x00300E88u, 4);
+    check_part(0x00385D74u, 4);
+    check_part(0x0038ABB0u, 0x300);
+    check_part(0x00300E38u, 4);
+    check_part(MEM32(t + 0x34), 0x10);
+    check_part(MEM32(t + 0x38), 0x10);
+    for (i = 0; i < s_pose.n; i++)
+        check_part(s_pose.bone[i], 0xB0);
+    for (layer = MEM32(t + 0x14); layer && layer != 8; layer = MEM32(layer - 8 + 0xC)) {
+        uint32_t l = layer - 8, list = MEM32(l + 0x10);
+        check_part(l, 0x40);
+        for (k = 0; k < MEM32(l + 0x14); k++) {
+            uint32_t e = MEM32(list + 4 * k), c = MEM32(e + 0x1C), s = c ? MEM32(c + 8) : 0, vt = s ? MEM32(s) : 0;
+            check_part(e, 0x40);
+            check_part(c, 0x40);
+            check_part(s, 0x40);
+            for (i = 0; i < n_known && known[i] != vt; i++)
+                ;
+            if (vt && i == n_known && n_known < 64) {
+                known[n_known++] = vt;
+                fprintf(stderr, "[pose] sampler %08X: %08X %08X\n", vt, MEM32(vt + 4), MEM32(vt + 0x18));
+            }
+        }
+    }
+}
+
+static void check_end(const char *when, uint32_t obj, int posed)
+{
+    static unsigned lines, checks;
+    for (unsigned k = 0; k < s_parts; k++)
+        for (uint32_t i = 0; i < s_part[k].n; i += 4) {
+            uint32_t at = s_part[k].at + i, b;
+            if (!memcmp(s_part[k].was + i, guest_at(at), 4))
+                continue;
+            for (b = 0; posed && b < s_pose.n && !(at >= s_pose.bone[b] + 0x10 && at < s_pose.bone[b] + 0x50); b++)
+                ;
+            if ((!posed || b == s_pose.n) && lines++ < 200)
+                fprintf(stderr, "[pose] %s: object %08X (type %08X, pose %X) part %08X +%X changed\n", when, obj, MEM32(obj),
+                        MEM32(obj + 0x0C), s_part[k].at, i);
+        }
+    if (++checks % 2000 == 0)
+        fprintf(stderr, "[pose] %u checks, %u unexpected writes\n", checks, lines);
+}
+
+static int pose_check(void)
+{
+    static int on = -1;
+    return on < 0 ? (on = getenv("HPPOA_POSE_CHECK") != NULL) : on;
+}
+
+/* The pose of this moment for an object only the wide view sees; 0: it cannot be put back, so it is not drawn. */
+static int side_pose(uint32_t obj)
+{
+    uint32_t list = MEM32(obj + 0xC0), sp = esp;
+
+    s_pose.n = list ? MEM16(list + 4) : 0;
+    if (!s_pose.n)
+        return 1;                            /* no bones: nothing to pose */
+    if (s_pose.n > HPPOA_BONES)
+        return s_pose.n = 0;
+    memcpy(s_pose.bone, guest_at(MEM32(list)), s_pose.n * 4);
+    hppoa_bones_copy(s_pose.keep, s_pose.bone, s_pose.n, 0, guest_at);
+    memcpy(s_pose.buffer, guest_at(POSE_BUFFER), sizeof s_pose.buffer);
+    if (pose_check())
+        check_begin(obj);
+    if (!(MEM32(obj + 0xB8) & 0x1000000u)) { /* the game's own condition */
+        ecx = obj + 8;
+        PUSH32(esp, 1);
+        PUSH32(esp, obj);
+        PUSH32(esp, 0x00036711u);
+        sub_00125A00();
+        esp = sp;
+    }
+    if (pose_check())
+        check_end("pose", obj, 1);
+    return 1;
+}
+
+static void side_pose_end(uint32_t obj)
+{
+    if (!s_pose.n)
+        return;
+    hppoa_bones_copy(s_pose.keep, s_pose.bone, s_pose.n, 1, guest_at);
+    memcpy(guest_at(POSE_BUFFER), s_pose.buffer, sizeof s_pose.buffer);
+    if (pose_check())
+        check_end("after", obj, 0);
+    s_pose.n = 0;
+}
+
 void hppoa_view_object(void (*gen)(void))
 {
     uint32_t obj = ecx, flags = MEM32(obj + 0xB8), result = MEM32(obj + 0x11C), pose = MEM32(obj + 0x0C);
@@ -291,12 +413,13 @@ void hppoa_view_object(void (*gen)(void))
     MEM32(obj + 0xB8) = flags | (MEM32(obj + 0xB8) & 0x200000u);   /* only "seen": it marks the object tested as well */
     if (pose && (MEM32(obj + 0xB8) & 0x200000u)) {
         log_posed(obj, pose, flags);
-        if (!sides(8))
+        if (!sides(8) || !side_pose(obj))
             MEM32(obj + 0xB8) = flags;
     }
     s_n.objects += (MEM32(obj + 0xB8) & 0x200000u) != 0;
     ecx = obj;
     gen();
+    side_pose_end(obj);
     MEM32(obj + 0xB8) &= ~0x200000u;
     MEM32(obj + 0x11C) = result;
 }

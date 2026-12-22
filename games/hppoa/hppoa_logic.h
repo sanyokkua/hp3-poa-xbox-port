@@ -505,11 +505,29 @@ static inline int hppoa_view_clip_rect(float *x, float *w, float *u0, float *u1)
 }
 
 /* 1 when the draw step may repeat the 4:3 view's test of a whole object with the wide one: the object is outside the 4:3
- * view (bit 0x200000 of its flags clear) and has a box to test. One with a pose (doors, chests, characters) gets a new pose
- * only when the 4:3 view sees it, and that is game state: posed = 1 takes those too, in the pose they last had. */
+ * view (bit 0x200000 of its flags clear) and has a box to test. posed = 1 takes one with a pose too (doors, chests,
+ * characters): it needs a new pose for the picture (hppoa_bones_copy). */
 static inline int hppoa_view_retest(uint32_t flags, uint32_t node, uint32_t pose, int posed)
 {
     return !(flags & 0x200000u) && node && (!pose || posed);
+}
+
+/* What a new pose and a draw change in a bone: its matrix at +0x10 and the draw walk's words behind it, up to +0x60.
+ * Copies that part of n bones to keep, or back from it (back = 1); at() gives a guest address's host pointer. 0 and
+ * nothing copied when there are more bones than keep holds. */
+#define HPPOA_BONES 256
+#define HPPOA_BONE_FROM 0x10u
+#define HPPOA_BONE_BYTES 0x50u
+static inline int hppoa_bones_copy(uint8_t (*keep)[HPPOA_BONE_BYTES], const uint32_t *bone, uint32_t n, int back,
+                                   void *(*at)(uint32_t))
+{
+    if (!n || n > HPPOA_BONES)
+        return 0;
+    for (uint32_t i = 0; i < n; i++) {
+        void *p = at(bone[i] + HPPOA_BONE_FROM);
+        memcpy(back ? p : (void *)keep[i], back ? (void *)keep[i] : p, HPPOA_BONE_BYTES);
+    }
+    return 1;
 }
 
 /* 1 for 2D that covers the whole width and has no texture (bars, fades, dimmers, the stage's masks): it stays full. */
