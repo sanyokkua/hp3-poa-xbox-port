@@ -79,6 +79,7 @@ int hppoa_movie_stop_logo(void)
 #define D3D_DEVICE  0x00275FE8u
 
 void xa2_set_mute(int on);   /* apu_xaudio2.h */
+void xa2_pause(int on);      /* 0: the output runs, with its queue emptied */
 
 /* hppoa_skip_cutscenes: defined with the row (options.cpp), -1 until read */
 static HppoaSkip s_skip;
@@ -129,6 +130,8 @@ void hppoa_skip_tick(void)
     if (r <= 0)
         return;
     s_fast = s_skip.on;
+    if (!s_fast)
+        xa2_pause(0);   /* the skip filled the queue with silence faster than it plays: kept, all later sound is ~0.1 s late */
     xa2_set_mute(s_fast);
     if (s_fast) {
         from = now.game_ms;
