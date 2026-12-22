@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: MIT
 # Harry Potter and the Prisoner of Azkaban (Xbox, USA): what engine/CMakeLists.txt builds for -DGAME=hppoa.
-# Bring-up: the XDK hooks and the research switches (devtools.c) and Tweaks (tweaks.c); no step lock or view yet.
+# The XDK hooks, the step lock (steplock.c, addresses in clock.c), the research switches (devtools.c) and Tweaks
+# (tweaks.c); no view yet.
 set(GAME_TARGET hppoa_recomp)
 set(GAME_PREFIX HPPOA)
 set(GAME_HOOKS_SRC ${GAME_DIR}/hooks.c)
 set(GAME_SOURCES
     ${GAME_HOOKS_SRC}
     ${GAME_DIR}/game.c
+    ${GAME_DIR}/clock.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/common/steplock.c
     ${GAME_DIR}/devtools.c
     ${GAME_DIR}/tweaks.c
     ${GAME_DIR}/apt_text.c

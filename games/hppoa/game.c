@@ -14,12 +14,7 @@ const char *game_log_name(void) { return "hppoa"; }
 /* The sticks pass as they are for now; the learned range (1) waits for its A/B against the game's 0.25 dead zone. */
 int game_stick_range(void) { return 0; }
 
-/* No step lock yet (bring-up): these stand in for engine/src/common/steplock.c, which needs the game's addresses
- * (game_steplock_addrs) and is linked once this game has them. Off: the host paces nothing, the vblank count is not
- * needed, and every present keeps the interval the game asked for. */
-int game_steplock_on(void) { return 0; }
-void game_steplock_vblank(void) {}
-unsigned game_steplock_flip(unsigned asked_interval) { return asked_interval; }
+/* The step lock: engine/src/common/steplock.c with this game's addresses (clock.c). */
 
 /* The character models feed stage 0's texture again to a later combiner stage (orange faces in 0.1.0): the renderer
  * passes r0 through there (mtl_renderer.h). RECOMP_REPEAT_LAYER=0 turns it off for A/B runs. */

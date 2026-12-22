@@ -10,6 +10,7 @@
 #include "devtools.h"
 #include "tweaks.h"
 #include "pause.h"
+#include "clock.h"
 
 /* ---- XDK library (bodies in engine/src/xdk) ----------------------------------------------------------------------
  * The title is built with XDK 5849, the version the bodies were written for. Each function below was compared
@@ -44,6 +45,97 @@ void sub_0026D29D(void) { xdk_d3d_dac_palette(sub_0026D29D_gen); }
 void sub_002B8B0D(void) { xdk_dsound_dsp_post(sub_002B8B0D_gen); }
 void sub_002BE412(void) { xdk_ac97_reset(&k_xdk); }
 
+/* ---- the step lock (clock.c, engine/src/common/steplock.c) ------------------------------------------------------ */
+
+/* The game thread's entry (CreateThread from the XBE entry 0x111DB): the step lock's game thread. */
+extern void sub_00011167_gen(void);
+void sub_00011167(void)
+{
+    hppoa_game_thread_start();
+    sub_00011167_gen();
+}
+
+/* XAPI QueryPerformanceCounter (stdcall: one LARGE_INTEGER*, returns TRUE; an rdtsc): the game clock wrapper's two
+ * calls (returns 0x1A7629, 0x1A763D) read the lock's counter; every other caller the host's. */
+extern void sub_00195129_gen(void);
+void sub_00195129(void)
+{
+    uint64_t v;
+    if (hppoa_qpc(MEM32(esp), &v)) {
+        uint32_t p = MEM32(esp + 4);
+        MEM32(p) = (uint32_t)v;
+        MEM32(p + 4) = (uint32_t)(v >> 32);
+        eax = 1;
+        esp += 8;
+        return;
+    }
+    sub_00195129_gen();
+}
+
+/* GetTickCount (no arguments; KeTickCount's ms): by return address (clock.c). */
+void sub_00195190(void)
+{
+    uint32_t ret = MEM32(esp);
+    eax = hppoa_tick_count(ret, MEM32(MEM32(0x002C7940u)));
+    esp += 4;
+}
+
+/* D3D Swap (stdcall: flags; ret 4): a present (flags 0 or & 3) is the lock's frame. */
+extern void sub_0026A610_gen(void);
+void sub_0026A610(void)
+{
+    hppoa_swap(MEM32(esp + 4));
+    sub_0026A610_gen();
+}
+
+/* The game clock's tick (thiscall, the clock 0x38BA6C): the load tick rule before it; the task runner's call (return
+ * 0x115CF9, once a loop pass on the game thread) writes the step log and runs the timed tools after it. */
+extern void sub_001A7450_gen(void);
+void sub_001A7450(void)
+{
+    uint32_t ret = MEM32(esp);
+    hppoa_tick_enter(ret);
+    sub_001A7450_gen();
+    hppoa_tick_leave(ret);
+}
+
+/* The XAPI timer's callback (stdcall, timeSetEvent's 5 arguments; ret 20): it wakes the 100 Hz thread and re-arms
+ * itself. Parked under the lock (the counters follow the lock instead). */
+extern void sub_00222B90_gen(void);
+void sub_00222B90(void)
+{
+    if (hppoa_park_timer()) {
+        esp += 24;
+        return;
+    }
+    sub_00222B90_gen();
+}
+
+/* The timed services' dispatch (cdecl: arg; [0x3836C4] is now). From the service+yield helper 0x1A7A70 (its return
+ * 0x1A7A77) the site is that helper's caller, 8 bytes up. */
+extern void sub_00147BC0_gen(void);
+void sub_00147BC0(void)
+{
+    uint32_t ret = MEM32(esp);
+    hppoa_dispatch(ret == 0x001A7A77u ? MEM32(esp + 8) : ret);
+    sub_00147BC0_gen();
+}
+
+/* The 100 Hz tick getters: GetTicks [0x3836C0] and its delta since the last call. */
+extern void sub_00147910_gen(void);
+void sub_00147910(void)
+{
+    hppoa_hz_sync();
+    sub_00147910_gen();
+}
+
+extern void sub_00147920_gen(void);
+void sub_00147920(void)
+{
+    hppoa_hz_sync();
+    sub_00147920_gen();
+}
+
 /* ---- research switches (devtools.c; each off unless its HPPOA_* variable is set) ---------------------------------- */
 
 /* The chapter start (cdecl: chapter, room, start point, context): HPPOA_START_CHAPTER rewrites New Game's arguments. */
@@ -51,18 +143,8 @@ extern void sub_00115390_gen(void);
 void sub_00115390(void)
 {
     hppoa_dev_chapter_start();
+    hppoa_chapter_start();   /* the step lock's proof tools: a level start (clock.c) */
     sub_00115390_gen();
-}
-
-/* The game clock's tick (thiscall, the clock 0x38BA6C): the task runner's call (return 0x115CF9) is once a game frame
- * on the game thread; the timed tools run after it. */
-extern void sub_001A7450_gen(void);
-void sub_001A7450(void)
-{
-    uint32_t ret = MEM32(esp);
-    sub_001A7450_gen();
-    if (ret == 0x00115CF9u)
-        hppoa_dev_tick();
 }
 
 /* Apt native SetTraceControlMode (cdecl: the screen's name): HPPOA_CUTSCENE_LOG logs each screen. */
@@ -125,8 +207,10 @@ void sub_002C0BA6(void)
         return;
     for (k = 0; k < 4 && !first; k++)
         first = MEM32(0x003C5C48u + 0x90u * k);
-    if (handle == first)
-        hppoa_pause_pad(state);
+    if (handle == first) {
+        hppoa_pause_pad(state);   /* first: the settings menu's pause press is recorded and replayed with the pad */
+        hppoa_pad_state(state);
+    }
 }
 
 /* Guest addresses the game's own C code answers for indirect calls (none). */

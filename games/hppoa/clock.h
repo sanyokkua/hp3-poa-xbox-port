@@ -1,0 +1,21 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 sanyokkua and contributors. MIT License (see LICENSES/MIT.txt).
+ *
+ * clock.h -- the step lock's hooks for this game (clock.c lists what each does); hooks.c calls them. */
+#ifndef HPPOA_CLOCK_H
+#define HPPOA_CLOCK_H
+#include <stdint.h>
+
+void hppoa_game_thread_start(void);          /* the game thread's entry 0x11167 */
+int hppoa_on_game_thread(void);
+int hppoa_qpc(uint32_t ret, uint64_t *out);  /* QueryPerformanceCounter: 1 and the lock's counter for the wrapper */
+void hppoa_swap(uint32_t flags);             /* D3D Swap's entry */
+void hppoa_tick_enter(uint32_t ret);         /* the game clock's tick 0x1A7450: before it (the load tick rule) */
+void hppoa_tick_leave(uint32_t ret);         /* after it: the step log on the task runner's tick */
+uint32_t hppoa_tick_count(uint32_t ret, uint32_t host);   /* GetTickCount for a call returning to ret */
+int hppoa_park_timer(void);                  /* the XAPI 100 Hz timer's callback: 1 = parked (do not run it) */
+void hppoa_dispatch(uint32_t site);          /* the timed services' dispatch 0x147BC0, from site */
+void hppoa_hz_sync(void);                    /* the 100 Hz counters from the lock (game thread) */
+void hppoa_chapter_start(void);              /* the chapter start 0x115390: a level start for the proof tools */
+void hppoa_pad_state(uint32_t state);        /* pad 1's state after the game's own read: record / replay */
+#endif
