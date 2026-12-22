@@ -9,6 +9,7 @@
 #include "xdk/xdk_hooks.h"
 #include "devtools.h"
 #include "tweaks.h"
+#include "pause.h"
 
 /* ---- XDK library (bodies in engine/src/xdk) ----------------------------------------------------------------------
  * The title is built with XDK 5849, the version the bodies were written for. Each function below was compared
@@ -107,6 +108,25 @@ void sub_0013E9F8(void)
     if (MEM32(esp) == 0x001AE3C9u)
         hppoa_apt_text_fit();
     sub_0013E9F8_gen();
+}
+
+/* ---- the settings menu's pause (pause.c) ----------------------------------------------------------------------- */
+
+/* XInputGetState (stdcall: handle, XINPUT_STATE*; ret 8). The pad poll's call (return 0x22A029) for the first
+ * connected port that succeeded: the settings menu's Start press goes into the state the game reads next. The pad
+ * records are 0x90 bytes from 0x3C5BC0, the handle at +0x88; the host's pad 1 lands in record 2 here (handle at
+ * 0x3C5D68), not port 0, so the first record with a handle is taken. */
+extern void sub_002C0BA6_gen(void);
+void sub_002C0BA6(void)
+{
+    uint32_t ret = MEM32(esp), handle = MEM32(esp + 4), state = MEM32(esp + 8), first = 0, k;
+    sub_002C0BA6_gen();
+    if (ret != 0x0022A029u || eax != 0 || !handle)
+        return;
+    for (k = 0; k < 4 && !first; k++)
+        first = MEM32(0x003C5C48u + 0x90u * k);
+    if (handle == first)
+        hppoa_pause_pad(state);
 }
 
 /* Guest addresses the game's own C code answers for indirect calls (none). */
