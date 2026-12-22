@@ -20,4 +20,7 @@ set(GAME_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/xdk/xdk_hooks.c
 )
 set(GAME_OPTIONS_SRC ${GAME_DIR}/options.cpp)
+# The highest Resolution Scale step whose GPU time (p99 12.1 ms of 16.7; 4x 17.8) has room for Tweaks > 60 fps, measured on
+# the train on an M1 Pro: the first-run step is the display's best one, never above this. 0 = no cap.
+set(GAME_SCALE_SMOOTH_MAX 3)
 set(GAME_PAD_SRC ${CMAKE_CURRENT_SOURCE_DIR}/src/common/xbox_pad.cpp)
