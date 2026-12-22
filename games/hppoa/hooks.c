@@ -8,6 +8,7 @@
 #include "recomp_funcs.h"
 #include "xdk/xdk_hooks.h"
 #include "devtools.h"
+#include "tweaks.h"
 
 /* ---- XDK library (bodies in engine/src/xdk) ----------------------------------------------------------------------
  * The title is built with XDK 5849, the version the bodies were written for. Each function below was compared
@@ -70,6 +71,30 @@ void sub_00020220(void)
     uint32_t name = MEM32(esp + 4);
     sub_00020220_gen();
     hppoa_dev_screen(name);
+}
+
+/* ---- tweaks (tweaks.c) ------------------------------------------------------------------------------------------ */
+
+/* The movie start (thiscall on the movie state: name, flag; ret 8): a logo with Skip Logo Movies is marked. */
+extern void sub_001AC0A0_gen(void);
+void sub_001AC0A0(void)
+{
+    uint32_t state = ecx, name = MEM32(esp + 4);
+    int was = MEM8(state);
+    sub_001AC0A0_gen();
+    hppoa_movie_started(name, !was && MEM8(state));
+}
+
+/* The Apt Movie command's ask of the player (no arguments; al 0 = finished): a marked logo is stopped and finished. */
+extern void sub_0005DE00_gen(void);
+void sub_0005DE00(void)
+{
+    if (hppoa_movie_stop_logo()) {
+        eax &= ~0xFFu;
+        esp += 4;
+        return;
+    }
+    sub_0005DE00_gen();
 }
 
 /* Guest addresses the game's own C code answers for indirect calls (none). */

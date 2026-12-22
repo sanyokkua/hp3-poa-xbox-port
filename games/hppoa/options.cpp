@@ -4,7 +4,7 @@
 // options.cpp: Harry Potter and the Prisoner of Azkaban's table for the settings overlay (overlay/overlay_options.h;
 // spec: porting-kit docs/settings-overlay.md). Bring-up table: the rows that act only on the shared renderer, host and
 // audio (games/common/engine_rows.inc), Resolution Scale from the title's 640x480 display (its 3D size is still to be
-// measured), and Picture at 4:3 only (no wide view yet). No Tweaks rows yet. Each row still needs its proof in
+// measured), and Picture at 4:3 only (no wide view yet). Tweaks: Skip Logo Movies (tweaks.c). Each row still needs its proof in
 // docs/settings-audit.md.
 #include <cstdlib>
 #include <string>
@@ -102,6 +102,11 @@ static OverlayRow g_rows[] = {
    "You feel the pad shake when the game asks for it, as on the Xbox.",
    "None. Off keeps the motors still; the game does not notice. Pads without motors never shake.",
    k_off_on, COUNT(k_off_on), 1, 0, 0, "RECOMP_VIBRATION", k_01, vibration_apply, 0, 0, 0, 0, 0},
+  {OV_TWEAKS, 0, "Skip Logo Movies",
+   "Does not play the EA and Warner Bros. logo movies when the game starts.",
+   "At the next start the legal screen comes straight away; the intro movie and the menu's movies still play.",
+   "None for the game: it carries on as if the logos had played to their end. Read at start: restart the game.",
+   k_off_on, COUNT(k_off_on), 0, 1, 1, "HPPOA_SKIP_LOGOS", k_01, 0, 0, 0, 0, 0, 0},
   ROW_KEYBOARD("Arrows or WASD move Harry and the menus; Enter acts and selects, Esc goes back, Tab opens the inventory, P pauses. The full list is under Controls.")
 };
 

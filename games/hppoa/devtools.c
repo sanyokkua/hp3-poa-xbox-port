@@ -34,6 +34,7 @@
 #include <time.h>
 #include "recomp_funcs.h"
 #include "devtools.h"
+#include "guest.h"
 #include "hppoa_logic.h"
 
 #define CHAR_MANAGER  0x003660C8u
@@ -102,23 +103,6 @@ int hppoa_dev_any(void)
 
 static uint32_t game_ms(void) { return MEM32(HPPOA_GAME_MS); }
 
-/* Runs the guest function fn (at va) as a call from here: ecx = this, args pushed right to left, every register put
- * back afterwards. The answer is eax. */
-static uint32_t guest_call(void (*fn)(void), uint32_t va, uint32_t this_, const uint32_t *args, int nargs)
-{
-    RecompCpu saved = g_recomp_cpu;
-    uint32_t r;
-    int k;
-    ecx = this_;
-    for (k = nargs - 1; k >= 0; k--)
-        PUSH32(esp, args[k]);
-    PUSH32(esp, va);   /* a return address for the callee to pop */
-    fn();
-    r = eax;
-    g_recomp_cpu = saved;
-    return r;
-}
-
 /* Guest bytes below the current stack (free while this code runs; callees push below them). */
 static uint32_t stack_scratch(uint32_t bytes)
 {
@@ -158,7 +142,7 @@ static uint32_t player_object(void)
 
 static uint32_t player_node_pos(uint32_t obj)
 {
-    uint32_t p = guest_call(sub_0006AC80, 0x0006AC80u, obj, NULL, 0);
+    uint32_t p = hppoa_guest_call(sub_0006AC80, 0x0006AC80u, obj, NULL, 0);
     return p == ZERO_VECTOR ? 0 : p;
 }
 
@@ -304,7 +288,7 @@ static int script_call(const HppoaCall *c, uint32_t now)
     MEM32(s + 0x40) = 0;
     args[0] = s;
     args[1] = s + 0x40;
-    found = guest_call(sub_0006A300, 0x0006A300u, module, args, 2) & 0xFFu;
+    found = hppoa_guest_call(sub_0006A300, 0x0006A300u, module, args, 2) & 0xFFu;
     handle = MEM32(s + 0x40);
     if (!found || !handle) {
         uint32_t inner = MEM32(module + 8);
@@ -312,12 +296,12 @@ static int script_call(const HppoaCall *c, uint32_t now)
                 c->name, module, (int)MEM32(MEM32(LEVEL) + 0xC4), inner ? MEM32(MEM32(inner) + 8) : 0);
         return 1;
     }
-    vm = guest_call(sub_001B8C70, 0x001B8C70u, 0, NULL, 0);
+    vm = hppoa_guest_call(sub_001B8C70, 0x001B8C70u, 0, NULL, 0);
     fprintf(stderr, "[dev] game %u ms: calling %s (module %08X, handle %08X, VM %08X) (HPPOA_CALL)\n", now, c->name,
             module, handle, vm);
     args[0] = handle;
     args[1] = 0;
-    guest_call(sub_001B88D0, 0x001B88D0u, vm, args, 2);
+    hppoa_guest_call(sub_001B88D0, 0x001B88D0u, vm, args, 2);
     fprintf(stderr, "[dev] game %u ms: %s returned; active cutscene %08X\n", game_ms(), c->name,
             MEM32(CUTSCENE_MGR + 0x8C));
     return 1;
@@ -342,7 +326,7 @@ static void names_tick(uint32_t now)
         char name[80];
         if (!fn)
             continue;
-        cstr(name, sizeof name, guest_call(fn, get, obj, NULL, 0));
+        cstr(name, sizeof name, hppoa_guest_call(fn, get, obj, NULL, 0));
         fprintf(stderr, "[dev]   %s\n", name);
     }
 }
