@@ -31,5 +31,26 @@
     "runtime.cfg",
     "data"
   ],
+  "data_files": [
+    "*.pkg",
+    "*.pkgA",
+    "*.sdt",
+    "*.hpb",
+    "*.big",
+    "*.ids",
+    "*.loc",
+    "*.mus",
+    "*.mpf",
+    "*.mad",
+    "*.pfr",
+    "*.xfn",
+    "*.btf",
+    "*Apt_Text.txt",
+    "*LS_Text.txt",
+    "*quorumstd-medium.ttf",
+    "*helveticaltstd-roman.ttf",
+    "*inkpot.ttf",
+    "*oldclaudelpstd.ttf"
+  ],
   "space_needed_mb": 2300
 }
