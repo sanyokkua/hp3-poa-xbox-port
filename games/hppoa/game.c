@@ -5,7 +5,6 @@
 #include "common/boot.h"
 #include "common/game_api.h"
 #include "xdk/xdk_hooks.h"
-#include "nv2a_metal/mtl_renderer.h"
 
 /* The player folder and app name, as 0.1.x: ~/Library/Application Support/Harry Potter Prisoner of Azkaban/. */
 const char *game_title(void) { return "Harry Potter Prisoner of Azkaban"; }
@@ -16,10 +15,7 @@ int game_stick_range(void) { return 0; }
 
 /* The step lock: engine/src/common/steplock.c with this game's addresses (clock.c). */
 
-/* The character models feed stage 0's texture again to a later combiner stage (orange faces in 0.1.0): the renderer
- * passes r0 through there (mtl_renderer.h). RECOMP_REPEAT_LAYER=0 turns it off for A/B runs. */
 int game_main(void)
 {
-    nv2a_mtl_set_repeat_layer_fix(1);
     return recomp_boot("Harry Potter and the Prisoner of Azkaban (Xbox)", 0);
 }
