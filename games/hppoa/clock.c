@@ -38,10 +38,11 @@
  * Proof tools (steplock.c's, prefix HPPOA_): HPPOA_STEP_LOG=<file>: one line per task-runner tick from each chapter
  * start (0x115390: New Game, a loaded save, a chapter change): the clock (+0 count, +4 game ms, +8 step, +0x14 fixed
  * step, +0x18 floor), TimeFactor [0x3676D8], the active cutscene [0x365EA8+0x8C], every generator (CRT rand of the game
- * thread [ptd+0x14], Park-Miller [0x300E88], Tb's LCG [0x385D74], the twister's count [0x30B200], cursor [0x38B574] and
- * a hash of its 624 words, the particle LCG [0x300E38]), and the active character ([[0x3660C8]+0xE6] through
- * 0x3BDCF0): its address, position +0x4EC/+0x4F0/+0x4F4 as hex and a hash of its first 0xE40 bytes (pointers left
- * out). HPPOA_PAD_RECORD / HPPOA_PAD_REPLAY: pad 1 by its reads since the chapter start's first tick. HPPOA_SEED=<hex>
+ * thread [ptd+0x14], Park-Miller [0x300E88], Tb's LCG [0x385D74], the twister's count [0x30B200] and a hash of its 624
+ * words, the particle LCG [0x300E38]), and the active character ([[0x3660C8]+0xE6] through
+ * 0x3BDCF0): its position +0x4EC/+0x4F0/+0x4F4 as hex and a hash of its first 0xE40 bytes (pointers left
+ * out); counts and pointers relative to the chapter start or as hashes (a replay's menus shape the heap
+ * differently). HPPOA_PAD_RECORD / HPPOA_PAD_REPLAY: pad 1 by its reads since the chapter start's first tick. HPPOA_SEED=<hex>
  * at the chapter start: every generator set from it (hppoa_logic.h hppoa_seed_values); none is seeded from time, so
  * this only removes the draws the menus made before. */
 #define RECOMP_GENERATED_CODE 1
@@ -69,7 +70,6 @@
 #define TB_LCG        0x00385D74u
 #define MT_STATE      0x0038ABB0u
 #define MT_COUNT      0x0030B200u
-#define MT_CURSOR     0x0038B574u
 #define PARTICLE_LCG  0x00300E38u
 
 #define RET_RUNNER_TICK 0x00115CF9u   /* 0x1A7450 from the task runner */
@@ -104,6 +104,14 @@ static int lock_trace(void)
     return on;
 }
 
+/* The lock's time in its units (1/60000 s) since the last proof-mode chapter start (0 until then): the 100 Hz counters
+ * and the locked GetTickCount count from there, so their phase against the frames is the same in every replay. */
+static uint64_t s_u_origin;
+static uint64_t lock_units(void)
+{
+    return sl_lock_ticks(60000) - s_u_origin;
+}
+
 /* ---- the 100 Hz counters ---------------------------------------------------------------------------------------- */
 static HppoaHz s_hz;
 
@@ -112,7 +120,7 @@ void hppoa_hz_sync(void)
     uint32_t v0, v4;
     if (!sl_lock_on() || !hppoa_on_game_thread())
         return;
-    hppoa_hz_values(&s_hz, MEM32(TICKS100), MEM32(SVC_CLOCK), (uint32_t)sl_lock_ticks(100), &v0, &v4);
+    hppoa_hz_values(&s_hz, MEM32(TICKS100), MEM32(SVC_CLOCK), (uint32_t)(lock_units() / 600u), &v0, &v4);
     MEM32(TICKS100) = v0;
     MEM32(SVC_CLOCK) = v4;
 }
@@ -163,13 +171,112 @@ static void sleep_host_vblank(void)
     xbox_gil_resume(depth);
 }
 
+/* ---- load sync (proof runs) --------------------------------------------------------------------------------------
+ * The archive and stream workers (thread 0x14A650(i), up to 32 slots of 0xB8 bytes at [0x383938]: +0 started, +0x10
+ * the request in hand, +0x14 the queue with its count at +0, +0x84 the object it waits on when idle, at 0x14A6F6)
+ * finish reads on host time, and the game thread sees them done at whichever poll comes first: the chapter start's
+ * load took 16 archive-wait polls in one run and 24 in the next. With HPPOA_SYNC_LOADS (on by default only with
+ * HPPOA_SEED) the game thread, at each clock tick and before each wait-loop poll moves the lock, waits until every
+ * worker is idle with an empty queue (1 ms steps, the guest lock released, 1.5 s at most), so every read asked for
+ * before is done at the same point of every run. Only where the game thread holds no guest critical section: one a
+ * worker needs would deadlock (HP1's lesson); there it goes on as the game does. Tried 2026-12-22: waiting anyway at
+ * the archive request wait's poll (0x14AE6F, reached with one lock held) left a queued request unserved for the full
+ * 1.5 s, so that poll stays the game's. */
+long xbox_cs_held(void);
+static _Atomic int s_idle[32], s_started[32];   /* by slot: in the idle wait; its thread started (0x14A650) */
+
+void hppoa_worker_started(uint32_t slot)
+{
+    if (slot < 32)
+        atomic_store(&s_started[slot], 1);
+}
+
+int hppoa_sync_loads_on(void)
+{
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("HPPOA_SYNC_LOADS");
+        on = e && *e ? *e != '0' : getenv("HPPOA_SEED") != NULL;
+        if (on)
+            fprintf(stderr, "[sync] the game thread waits for the archive workers at each tick and wait poll\n");
+    }
+    return on;
+}
+
+static int worker_slot(uint32_t obj)
+{
+    uint32_t pool = MEM32(0x00383938u);
+    if (!pool || obj < pool + 0x84u || (obj - pool - 0x84u) % 0xB8u)
+        return -1;
+    obj = (obj - pool - 0x84u) / 0xB8u;
+    return obj < 32 ? (int)obj : -1;
+}
+
+void hppoa_worker_idle(uint32_t obj, int idle)
+{
+    int k = worker_slot(obj);
+    if (k >= 0)
+        atomic_store(&s_idle[k], idle);
+}
+
+static int io_busy(void)
+{
+    uint32_t pool = MEM32(0x00383938u), k, w;
+    if (!pool)
+        return 0;
+    for (k = 0; k < 32; k++) {
+        w = pool + k * 0xB8u;
+        if (atomic_load(&s_started[k]) && hppoa_worker_busy(MEM32(w), atomic_load(&s_idle[k]), MEM32(w + 0x14), MEM32(w + 0x10)))
+            return 1;
+    }
+    return 0;
+}
+
+static void sync_io(const char *where)
+{
+    static int said_cs, said_late;
+    struct timespec d = { 0, 1000000L };
+    int n, depth, quiet = 0;
+    if (!hppoa_sync_loads_on() || !hppoa_on_game_thread())
+        return;
+    if (xbox_cs_held() > 0) {
+        if (io_busy() && said_cs++ < 10)
+            fprintf(stderr, "[sync] %s with %ld guest lock(s) held: the game polls its reads\n", where, xbox_cs_held());
+        return;
+    }
+    for (n = 0; n < 1500 && quiet < 2; n++) {
+        quiet = io_busy() ? 0 : quiet + 1;   /* idle twice in a row: a read just asked for has woken its worker */
+        if (quiet == 2)
+            break;
+        if (quiet == 1 && n == 0)
+            return;                          /* nothing was running: no wait */
+        depth = xbox_gil_suspend();
+        nanosleep(&d, NULL);
+        xbox_gil_resume(depth);
+    }
+    if (n >= 1500 && said_late++ < 10) {
+        uint32_t pool = MEM32(0x00383938u), k, w;
+        fprintf(stderr, "[sync] %s: the archive workers still busy after 1.5 s: the game polls them;", where);
+        for (k = 0; k < 32; k++) {
+            w = pool + k * 0xB8u;
+            if (atomic_load(&s_started[k]) && hppoa_worker_busy(MEM32(w), atomic_load(&s_idle[k]), MEM32(w + 0x14), MEM32(w + 0x10)))
+                fprintf(stderr, " slot %u (idle %d, queued %u, request %08X)", k, atomic_load(&s_idle[k]),
+                        MEM32(w + 0x14), MEM32(w + 0x10));
+        }
+        fputc('\n', stderr);
+    }
+}
+
 void hppoa_tick_enter(uint32_t ret)
 {
     static unsigned long load_ticks;
-    (void)ret;
     if (!sl_lock_on() || !hppoa_on_game_thread())
         return;
+    sync_io("clock tick");
     s_pass++;
+    if (lock_trace() && sl_race_steps() >= 0 && sl_race_steps() < 12)
+        fprintf(stderr, "[lock] tick %06X at step %ld: lock units %llu since the origin, vblanks %llu, swaps %u\n", ret,
+                sl_race_steps(), (unsigned long long)lock_units(), (unsigned long long)sl_lock_vblanks(), s_swaps);
     if (hppoa_load_tick(&s_rule, s_swaps)) {
         /* a frame with no present: two vblanks (sl_lock_wait_read moves the present word's interval) and the host
          * takes as long */
@@ -183,10 +290,11 @@ void hppoa_tick_enter(uint32_t ret)
 }
 
 /* ---- GetTickCount ----------------------------------------------------------------------------------------------- */
+static int s_tc_based;
+static uint32_t s_tc_base;        /* the locked GetTickCount: s_tc_base + lock ms since the origin */
+
 uint32_t hppoa_tick_count(uint32_t ret, uint32_t host)
 {
-    static int based;
-    static uint32_t base;
     static int off_thread;
     if (!sl_lock_on() || !hppoa_tick_count_locked(ret))
         return host;
@@ -195,11 +303,11 @@ uint32_t hppoa_tick_count(uint32_t ret, uint32_t host)
             fprintf(stderr, "[lock] GetTickCount from %06X off the game thread: the host's\n", ret);
         return host;
     }
-    if (!based) {
-        base = host - (uint32_t)sl_lock_ms();
-        based = 1;
+    if (!s_tc_based) {
+        s_tc_base = host - (uint32_t)(lock_units() / 60u);
+        s_tc_based = 1;
     }
-    return base + (uint32_t)sl_lock_ms();
+    return s_tc_base + (uint32_t)(lock_units() / 60u);
 }
 
 /* ---- the timed services' wait loops ------------------------------------------------------------------------------ */
@@ -210,8 +318,18 @@ void hppoa_dispatch(uint32_t site)
     if (!sl_lock_on() || !hppoa_on_game_thread())
         return;
     hppoa_hz_sync();
+    if (lock_trace() && site == 0x0013A0B8u) {
+        static int said;
+        uint32_t o = MEM32(0x003832D4u);
+        if (o && !said++)
+            fprintf(stderr, "[lock] package wait: object %08X, its +0x10 %08X, +0x1C %08X\n", o,
+                    MEM32(MEM32(o) + 0x10), MEM32(MEM32(o) + 0x1C));
+    }
     if (hppoa_spin_poll(&spin, site, s_pass)) {
-        sl_lock_advance_to_tick(100, sl_lock_ticks(100) + 1);
+        char where[32];
+        snprintf(where, sizeof where, "wait poll at %06X", site);
+        sync_io(where);
+        sl_lock_advance_to_tick(60000, s_u_origin + (lock_units() / 600u + 1u) * 600u);   /* the next count */
         hppoa_hz_sync();
         if (++polls <= 5 || polls % 5000 == 0 || lock_trace())
             fprintf(stderr, "[lock] wait loop at %06X (poll %u): one 100 Hz tick (%lu so far; lock %llu ms, game %u ms)\n",
@@ -267,16 +385,32 @@ static void hppoa_seed(uint32_t seed)
         seed_apply();
 }
 
+/* The cutscene's package name (+0x24) as a hash: its address follows the heap, which the menus before the chapter
+ * start shape differently in a replay. */
+static uint32_t name_hash(uint32_t va)
+{
+    uint32_t h = 2166136261u, k;
+    for (k = 0; va && k < 96 && MEM8(va + k); k++)
+        h = (h ^ MEM8(va + k)) * 16777619u;
+    return h;
+}
+
+/* The clock's count and ms count from the chapter start (the menus before it take as long as the host's presses). */
 static void hppoa_step_fields(FILE *log)
 {
-    uint32_t ptd = game_ptd(), obj = player_object();
-    fprintf(log, "c%u g%u s%u f%u fl%u tf%08x cut%08x crt%08x pm%08x tb%08x mt%u,%08x,%08x pt%08x", MEM32(CLOCK),
-            MEM32(CLOCK + 4), MEM32(CLOCK + 8), MEM32(CLOCK + 0x14), MEM32(CLOCK + 0x18), MEM32(TIME_FACTOR),
-            MEM32(CUTSCENE_MGR + 0x8C), ptd ? MEM32(ptd + 0x14) : 0, MEM32(PARK_MILLER), MEM32(TB_LCG),
-            MEM32(MT_COUNT), MEM32(MT_CURSOR),
-            hppoa_state_hash(2166136261u, (const uint32_t *)XBOX_PTR(MT_STATE), 624), MEM32(PARTICLE_LCG));
+    static uint32_t c0, g0;
+    uint32_t ptd = game_ptd(), obj = player_object(), cut = MEM32(CUTSCENE_MGR + 0x8C);
+    if (sl_race_steps() == 0) {
+        c0 = MEM32(CLOCK);
+        g0 = MEM32(CLOCK + 4);
+    }
+    fprintf(log, "c%u g%u s%u f%u fl%u tf%08x cut%08x crt%08x pm%08x tb%08x mt%u,%08x pt%08x", MEM32(CLOCK) - c0,
+            MEM32(CLOCK + 4) - g0, MEM32(CLOCK + 8), MEM32(CLOCK + 0x14), MEM32(CLOCK + 0x18), MEM32(TIME_FACTOR),
+            cut ? name_hash(cut + 0x24) : 0, ptd ? MEM32(ptd + 0x14) : 0, MEM32(PARK_MILLER), MEM32(TB_LCG),
+            MEM32(MT_COUNT), hppoa_state_hash(2166136261u, (const uint32_t *)XBOX_PTR(MT_STATE), 624),
+            MEM32(PARTICLE_LCG));
     if (obj >= 0x00010000u && obj < 0x08000000u)
-        fprintf(log, " pl%08x %08x,%08x,%08x:%08x", obj, MEM32(obj + 0x4EC), MEM32(obj + 0x4F0), MEM32(obj + 0x4F4),
+        fprintf(log, " pl %08x,%08x,%08x:%08x", MEM32(obj + 0x4EC), MEM32(obj + 0x4F0), MEM32(obj + 0x4F4),
                 hppoa_state_hash(2166136261u, (const uint32_t *)XBOX_PTR(obj), OBJ_HASH_BYTES / 4));
 }
 
@@ -287,10 +421,50 @@ const StepLockAddrs game_steplock_addrs = {
     .step_fields = hppoa_step_fields, .seed = hppoa_seed,
 };
 
+/* Proof mode (HPPOA_SEED) at a chapter start: the clocks' phase against the frames is fixed, as the generators are, so
+ * a replay whose menus took another number of frames starts the chapter in the same state. The game's ms stays (only
+ * its sub-ms part: the wrapper's base [0x38BA90] moves so the counter is on a whole ms); the 100 Hz counters and the
+ * locked GetTickCount go on from their values with a new origin (at most one count late once). */
+static void align_clocks(void)
+{
+    uint64_t v, base = (uint64_t)MEM32(0x0038BA94u) << 32 | MEM32(0x0038BA90u), u;
+    uint32_t tpm = MEM32(CLOCK + 0xC), was0 = MEM32(TICKS100), was4 = MEM32(SVC_CLOCK);
+    if (!sl_lock_on() || !hppoa_on_game_thread())
+        return;
+    u = sl_lock_ticks(60000);
+    if (s_tc_based)
+        s_tc_base += (uint32_t)((u - s_u_origin) / 60u);
+    s_u_origin = u;
+    s_hz.based = 0;
+    hppoa_hz_sync();
+    if (tpm && base && hppoa_qpc(HPPOA_QPC_TICK_RET, &v) && v > base) {
+        uint64_t b = v - (v - base) / tpm * tpm;
+        MEM32(0x0038BA90u) = (uint32_t)b;
+        MEM32(0x0038BA94u) = (uint32_t)(b >> 32);
+    }
+    fprintf(stderr, "[lock] chapter start: clocks aligned (lock units %llu, vblanks %llu; 100 Hz %u/%u)\n",
+            (unsigned long long)u, (unsigned long long)sl_lock_vblanks(), was0, was4);
+}
+
+/* Proof mode: the lock's own state is made the same first. A wait loop's advance may have left its time between two
+ * vblanks; the next present then ends on the grid, so the time to it would follow what came before. An advance to the
+ * vblank after the next whole one leaves the counter one vblank short of the time in every case (steplock_logic.h
+ * sl_advance): the next present is one vblank later in every run (the host waits at most two vblanks). */
+static void align_lock(void)
+{
+    uint64_t u = sl_lock_ticks(60000), t = (u / 1001u + (u % 1001u != 0) + 1u) * 1001u;
+    sl_lock_advance_to_tick(60000, t);
+}
+
 void hppoa_chapter_start(void)
 {
+    int proof = getenv("HPPOA_SEED") && sl_lock_on() && hppoa_on_game_thread();
+    if (proof)
+        align_lock();
     sl_race_start();
-    sl_race_load();   /* HPPOA_SEED: hppoa_seed */
+    sl_race_load();   /* HPPOA_SEED: hppoa_seed, then the clocks' phase */
+    if (proof && !s_seed_pending)
+        align_clocks();
 }
 
 void hppoa_tick_leave(uint32_t ret)

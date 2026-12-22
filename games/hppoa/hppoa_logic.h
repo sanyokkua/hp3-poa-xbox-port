@@ -282,6 +282,14 @@ static inline int hppoa_spin_poll(HppoaSpin *s, uint32_t site, unsigned long pas
     return 1;
 }
 
+/* Load sync: an archive worker slot is busy while started and with a queue or a request in hand that is a real one (a
+ * guest address; a slot that streams for good holds -2 there and never goes idle) and not idle in its wait. */
+static inline int hppoa_worker_busy(uint32_t started, int idle, uint32_t queued, uint32_t in_hand)
+{
+    int real = (in_hand >= 0x00010000u && in_hand < 0x08000000u) || (in_hand >= 0x80000000u && in_hand < 0x84000000u);
+    return started == 1 && (queued || (real && !idle));
+}
+
 /* HPPOA_SEED: every generator's state at New Game's chapter start, from one value (none is seeded from time; they only
  * drift with the draws before New Game, which a replay's menu path changes). */
 typedef struct { uint32_t crt, park_miller, tb, mt_seed, particle; } HppoaSeeds;

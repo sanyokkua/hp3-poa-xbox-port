@@ -135,6 +135,15 @@ int main(void)
         CHECK(hppoa_spin_poll(&s, 0x61215u, 2));
     }
 
+    /* load sync: a worker counts as busy unless idle in its wait with nothing queued or in hand; unstarted slots never */
+    CHECK(!hppoa_worker_busy(1, 1, 0, 0));
+    CHECK(hppoa_worker_busy(1, 0, 0, 0x80001000u));
+    CHECK(hppoa_worker_busy(1, 1, 1, 0));
+    CHECK(!hppoa_worker_busy(1, 1, 0, 0x80001000u));
+    CHECK(!hppoa_worker_busy(1, 0, 0, 0));             /* between a request and the wait */
+    CHECK(!hppoa_worker_busy(1, 0, 0, 0xFFFFFFFEu));   /* a slot that streams for good */
+    CHECK(!hppoa_worker_busy(0, 0, 3, 0));
+
     /* seeds: fixed per value, different per value, Park-Miller's stored word unmasks into [1, 2^31 - 2] */
     {
         HppoaSeeds a, b, c;

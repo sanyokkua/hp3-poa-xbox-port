@@ -136,6 +136,29 @@ void sub_00147920(void)
     sub_00147920_gen();
 }
 
+/* An archive / stream worker thread (its slot as the argument): the load sync counts it. */
+extern void sub_0014A650_gen(void);
+void sub_0014A650(void)
+{
+    hppoa_worker_started(MEM32(esp + 4));
+    sub_0014A650_gen();
+}
+
+/* An archive / stream worker's wait for work (0x222580: the object's wait, cdecl), from the worker loop 0x14A650
+ * (return 0x14A6FB): idle while in it, for the load sync. */
+extern void sub_00222580_gen(void);
+void sub_00222580(void)
+{
+    uint32_t ret = MEM32(esp), obj = MEM32(esp + 4);
+    if (ret != 0x0014A6FBu) {
+        sub_00222580_gen();
+        return;
+    }
+    hppoa_worker_idle(obj, 1);
+    sub_00222580_gen();
+    hppoa_worker_idle(obj, 0);
+}
+
 /* ---- research switches (devtools.c; each off unless its HPPOA_* variable is set) ---------------------------------- */
 
 /* The chapter start (cdecl: chapter, room, start point, context): HPPOA_START_CHAPTER rewrites New Game's arguments. */
