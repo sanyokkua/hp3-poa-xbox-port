@@ -272,6 +272,14 @@ static inline uint32_t hppoa_fps60_floor(uint32_t ms, int on)
     return ms == (on ? 33u : 16u) ? (on ? 16u : 33u) : ms;
 }
 
+/* A fixed step (clock +0x14, ms: the pause menu's 25, a script's slow motion 20) is per picture: with twice the pictures
+ * half of it, an odd ms on every other tick, so the game's time runs as fast as at 30. 0 (real time) and more than 10000
+ * (paused) are no step. */
+static inline uint32_t hppoa_fps60_fixed(uint32_t ms, uint32_t tick, int on)
+{
+    return on && ms > 0 && ms <= 10000u ? (ms + (tick & 1u)) / 2u : ms;
+}
+
 /* The 100 Hz counters [0x3836C0] (ticks) and [0x3836C4] (the timed services' clock) under the lock: their values at
  * the take-over plus the lock's 100 Hz count since then, so they never step back. */
 typedef struct { int based; uint32_t off0, off4; } HppoaHz;

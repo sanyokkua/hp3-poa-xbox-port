@@ -288,6 +288,9 @@ int main(void)
     CHECK(hppoa_fps60_present(0x80000001u, 0) == 0x80000002u && hppoa_fps60_present(0x80000002u, 0) == 0x80000002u);
     CHECK(hppoa_fps60_present(0, 1) == 0 && hppoa_fps60_present(0x80000000u, 1) == 0x80000000u);   /* not the game's: left */
     CHECK(hppoa_fps60_floor(33, 1) == 16 && hppoa_fps60_floor(16, 0) == 33);
+    CHECK(hppoa_fps60_fixed(25, 6, 1) + hppoa_fps60_fixed(25, 7, 1) == 25);     /* the pause menu */
+    CHECK(hppoa_fps60_fixed(20, 6, 1) == 10 && hppoa_fps60_fixed(20, 7, 1) == 10);   /* slow motion */
+    CHECK(hppoa_fps60_fixed(25, 7, 0) == 25 && hppoa_fps60_fixed(0, 7, 1) == 0 && hppoa_fps60_fixed(10001, 7, 1) == 10001);
     CHECK(hppoa_fps60_floor(33, 0) == 33 && hppoa_fps60_floor(16, 1) == 16 && hppoa_fps60_floor(0, 1) == 0);
     CHECK(hppoa_frame_units(0) == 2 * 1001 && hppoa_frame_units(1) == 1001);
     {   /* the load tick rule with a frame of one vblank: a wait loop that moved the lock by one was the frame */

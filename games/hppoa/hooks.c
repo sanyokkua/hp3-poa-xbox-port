@@ -12,6 +12,8 @@
 #include "pause.h"
 #include "clock.h"
 #include "view.h"
+#include "hppoa_logic.h"
+#include "common/steplock.h"
 
 /* ---- XDK library (bodies in engine/src/xdk) ----------------------------------------------------------------------
  * The title is built with XDK 5849, the version the bodies were written for. Each function below was compared
@@ -100,8 +102,13 @@ extern void sub_001A7450_gen(void);
 void sub_001A7450(void)
 {
     uint32_t ret = MEM32(esp);
+    uint32_t clock = ecx, fixed;
     hppoa_tick_enter(ret);
+    fixed = MEM32(clock + 0x14);
+    MEM32(clock + 0x14) = hppoa_fps60_fixed(fixed, MEM32(clock), sl_fps60 == 1);
+    ecx = clock;
     sub_001A7450_gen();
+    MEM32(clock + 0x14) = fixed;      /* the game reads it back (PauseGame keeps it for the way out) */
     hppoa_tick_leave(ret);
     hppoa_view_tick(ret);
 }
