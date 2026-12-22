@@ -349,7 +349,7 @@ static void check_end(const char *when, uint32_t obj, int posed)
             uint32_t at = s_part[k].at + i, b;
             if (!memcmp(s_part[k].was + i, guest_at(at), 4))
                 continue;
-            for (b = 0; posed && b < s_pose.n && !(at >= s_pose.bone[b] + 0x10 && at < s_pose.bone[b] + 0x50); b++)
+            for (b = 0; posed && b < s_pose.n && !(at >= s_pose.bone[b] + 0x10 && at < s_pose.bone[b] + 0x60); b++)
                 ;
             if (!posed && k == 0 && (i == 0xB8 || i == 0xE0 || (i >= 0x1E0 && i < 0x200)))
                 continue;                    /* the draw's own words: the flags (put back) and what only 0x2C900 uses */
@@ -406,12 +406,35 @@ static void side_pose_end(uint32_t obj)
     s_pose.n = 0;
 }
 
+/* HPPOA_POSE_CHECK, an object the game sees and has just posed: the pose made here must be the same, bone for bone, so
+ * nothing jumps when an object passes from the sides into the 4:3 view. */
+static void check_same_pose(uint32_t obj)
+{
+    static unsigned calls, same, other;
+    uint32_t r[7] = { eax, ecx, edx, ebx, esi, edi, esp }, off = 0;
+
+    if (++calls % 7 || (MEM32(obj + 0xB8) & 0x1000000u) || !side_pose(obj) || !s_pose.n)
+        return;
+    for (uint32_t i = 0; i < s_pose.n; i++)
+        off += memcmp(s_pose.keep[i], guest_at(s_pose.bone[i] + HPPOA_BONE_FROM), HPPOA_BONE_BYTES) != 0;
+    if (off && other++ < 40)
+        fprintf(stderr, "[pose] step %ld: object %08X (pose %X): %u of %u bones differ from the game's pose\n",
+                (long)sl_race_steps(), obj, MEM32(obj + 0x0C), off, s_pose.n);
+    same += !off;
+    if ((same + other) % 2000 == 0)
+        fprintf(stderr, "[pose] seen objects: %u poses the same, %u different\n", same, other);
+    side_pose_end(obj);
+    eax = r[0]; ecx = r[1]; edx = r[2]; ebx = r[3]; esi = r[4]; edi = r[5]; esp = r[6];
+}
+
 void hppoa_view_object(void (*gen)(void))
 {
     uint32_t obj = ecx, flags = MEM32(obj + 0xB8), result = MEM32(obj + 0x11C), pose = MEM32(obj + 0x0C);
     HppoaPatches p = { 0 };
     float s;
 
+    if (pose && (flags & 0x200000u) && pose_check())
+        check_same_pose(obj);
     if (!s_wide_sent || (s = wide()) == 1.0f || !sides(2) ||
         !hppoa_view_retest(flags, MEM32(obj + 0xD8), pose, sides(8) || s_log > 0)) {
         gen();
