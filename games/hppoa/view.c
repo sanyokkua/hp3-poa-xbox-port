@@ -290,7 +290,7 @@ static unsigned s_parts;
 
 static void check_part(uint32_t at, uint32_t n)
 {
-    if (at < 0x10000u || s_parts == sizeof s_part / sizeof s_part[0])
+    if (at < 0x10000u || at >= 0x84000000u || (at >= 0x04000000u && at < 0x80000000u) || s_parts == sizeof s_part / sizeof s_part[0])
         return;
     s_part[s_parts].at = at;
     s_part[s_parts].n = n;
@@ -318,7 +318,7 @@ static void check_begin(uint32_t obj)
         uint32_t l = layer - 8, list = MEM32(l + 0x10);
         check_part(l, 0x40);
         for (k = 0; k < MEM32(l + 0x14); k++) {
-            uint32_t e = MEM32(list + 4 * k), c = MEM32(e + 0x1C), s = c ? MEM32(c + 8) : 0, vt = s ? MEM32(s) : 0;
+            uint32_t e = MEM32(list + 4 * k), c = MEM32(e + 0x20) ? MEM32(e + 0x1C) : 0, s = c ? MEM32(c + 8) : 0, vt = s ? MEM32(s) : 0;
             check_part(e, 0x40);
             check_part(c, 0x40);
             check_part(s, 0x40);
@@ -334,7 +334,16 @@ static void check_begin(uint32_t obj)
 
 static void check_end(const char *when, uint32_t obj, int posed)
 {
-    static unsigned lines, checks;
+    static struct { uint32_t type, pose; } kinds[64];
+    static unsigned lines, checks, n_kinds;
+    unsigned q;
+    for (q = 0; q < n_kinds && !(kinds[q].type == MEM32(obj) && kinds[q].pose == MEM32(obj + 0x0C)); q++)
+        ;
+    if (q == n_kinds && n_kinds < 64) {
+        kinds[q].type = MEM32(obj);
+        kinds[n_kinds++].pose = MEM32(obj + 0x0C);
+        fprintf(stderr, "[pose] kind: type %08X pose %X bones %u\n", MEM32(obj), MEM32(obj + 0x0C), s_pose.n);
+    }
     for (unsigned k = 0; k < s_parts; k++)
         for (uint32_t i = 0; i < s_part[k].n; i += 4) {
             uint32_t at = s_part[k].at + i, b;
@@ -342,12 +351,14 @@ static void check_end(const char *when, uint32_t obj, int posed)
                 continue;
             for (b = 0; posed && b < s_pose.n && !(at >= s_pose.bone[b] + 0x10 && at < s_pose.bone[b] + 0x50); b++)
                 ;
+            if (!posed && k == 0 && (i == 0xB8 || i == 0xE0 || (i >= 0x1E0 && i < 0x200)))
+                continue;                    /* the draw's own words: the flags (put back) and what only 0x2C900 uses */
             if ((!posed || b == s_pose.n) && lines++ < 200)
                 fprintf(stderr, "[pose] %s: object %08X (type %08X, pose %X) part %08X +%X changed\n", when, obj, MEM32(obj),
                         MEM32(obj + 0x0C), s_part[k].at, i);
         }
     if (++checks % 2000 == 0)
-        fprintf(stderr, "[pose] %u checks, %u unexpected writes\n", checks, lines);
+        fprintf(stderr, "[pose] %u checks, %u unexpected writes, object types and poses so far: %u\n", checks, lines, n_kinds);
 }
 
 static int pose_check(void)
