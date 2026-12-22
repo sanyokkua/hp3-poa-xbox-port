@@ -7,6 +7,7 @@
 #define RECOMP_GENERATED_CODE 1   /* the register names (eax, esp, ...) */
 #include "recomp_funcs.h"
 #include "xdk/xdk_hooks.h"
+#include "devtools.h"
 
 /* ---- XDK library (bodies in engine/src/xdk) ----------------------------------------------------------------------
  * The title is built with XDK 5849, the version the bodies were written for. Each function below was compared
@@ -40,6 +41,36 @@ void sub_0026E470(void) { xdk_d3d_pgraph(sub_0026E470_gen); }
 void sub_0026D29D(void) { xdk_d3d_dac_palette(sub_0026D29D_gen); }
 void sub_002B8B0D(void) { xdk_dsound_dsp_post(sub_002B8B0D_gen); }
 void sub_002BE412(void) { xdk_ac97_reset(&k_xdk); }
+
+/* ---- research switches (devtools.c; each off unless its HPPOA_* variable is set) ---------------------------------- */
+
+/* The chapter start (cdecl: chapter, room, start point, context): HPPOA_START_CHAPTER rewrites New Game's arguments. */
+extern void sub_00115390_gen(void);
+void sub_00115390(void)
+{
+    hppoa_dev_chapter_start();
+    sub_00115390_gen();
+}
+
+/* The game clock's tick (thiscall, the clock 0x38BA6C): the task runner's call (return 0x115CF9) is once a game frame
+ * on the game thread; the timed tools run after it. */
+extern void sub_001A7450_gen(void);
+void sub_001A7450(void)
+{
+    uint32_t ret = MEM32(esp);
+    sub_001A7450_gen();
+    if (ret == 0x00115CF9u)
+        hppoa_dev_tick();
+}
+
+/* Apt native SetTraceControlMode (cdecl: the screen's name): HPPOA_CUTSCENE_LOG logs each screen. */
+extern void sub_00020220_gen(void);
+void sub_00020220(void)
+{
+    uint32_t name = MEM32(esp + 4);
+    sub_00020220_gen();
+    hppoa_dev_screen(name);
+}
 
 /* Guest addresses the game's own C code answers for indirect calls (none). */
 recomp_func_t recomp_lookup_manual(uint32_t va)
