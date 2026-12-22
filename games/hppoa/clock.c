@@ -49,7 +49,7 @@
  * at the chapter start: every generator set from it (hppoa_logic.h hppoa_seed_values); none is seeded from time, so
  * this only removes the draws the menus made before. With the seed the load sync is on (HPPOA_SYNC_LOADS, below):
  * what other threads do that the game thread sees (the archive workers' reads and callbacks, the memory card's
- * answers, the Tb audio worker's rounds) happens at the same point of the game thread in every run. */
+ * answers, the Tb audio worker's rounds, the APU) happens at the same point of the game thread in every run. */
 #define RECOMP_GENERATED_CODE 1
 #include <pthread.h>
 #include <stdatomic.h>
@@ -210,7 +210,7 @@ static void sleep_host_vblank(void)
  *   Where a guest lock is held it never waits (one a worker needs would never be let go: HP1's lesson); what finished
  *   meanwhile waits for the next such point. Tried 2026-12-22: waiting for every worker at the archive request wait
  *   (0x14AE6F, one lock held) left a queued request unserved for the full 1.5 s.
- * The memory card's answers and the Tb audio worker's rounds get the same treatment below. */
+ * The memory card's answers, the Tb audio worker's rounds and the APU get the same treatment below. */
 long xbox_cs_held(void);
 
 /* HPPOA_SEED set to a value: proof mode (steplock.c reseeds only then) */
@@ -316,6 +316,64 @@ static void audio_align(void)
     atomic_store(&s_au_base_n, atomic_load(&s_au_rounds));
 }
 
+/* The APU (the DirectSound voices' end, their play positions) on the lock (proof runs, from the first chapter start):
+ * its clock is the lock's time, given to it at each point where the game thread waits for the workers, which waits
+ * until the APU has produced it (1 s at most): a sound lasts as long in every run, whatever the host's audio did
+ * (the engine's mcpx_apu_ff_*, as Chamber of Secrets' proof-run APU lock). */
+void mcpx_apu_ff_start(void);
+void mcpx_apu_ff_advance(int64_t us);
+int64_t mcpx_apu_ff_behind_us(void);
+int mcpx_apu_ff_ready(void);
+void mcpx_apu_ff_stop(void);
+static int s_apu_on;
+static uint64_t s_apu_us;     /* the lock's us given to the APU so far */
+
+static void apu_wait(const char *what)
+{
+    static int late;
+    struct timespec d = { 0, 50000L };
+    int n, depth = xbox_gil_suspend();
+    for (n = 0; n < 20000 && mcpx_apu_ff_behind_us() >= 0; n++)   /* 1 s at most */
+        nanosleep(&d, NULL);
+    xbox_gil_resume(depth);
+    if (n >= 20000 && late++ < 10)
+        fprintf(stderr, "[sync] %s: the APU still %lld us behind after 1 s\n", what, (long long)mcpx_apu_ff_behind_us());
+}
+
+static void apu_start(void)
+{
+    struct timespec d = { 0, 50000L };
+    int n, depth;
+    if (s_apu_on)
+        return;
+    mcpx_apu_ff_start();
+    depth = xbox_gil_suspend();
+    for (n = 0; n < 2000 && !mcpx_apu_ff_ready(); n++)
+        nanosleep(&d, NULL);
+    xbox_gil_resume(depth);
+    if (!mcpx_apu_ff_ready()) {   /* its thread did not take it up: the APU stays on the wall clock (logged) */
+        mcpx_apu_ff_stop();
+        fprintf(stderr, "[sync] the APU did not follow the lock within 0.1 s: it stays on the wall clock\n");
+        return;
+    }
+    s_apu_us = sl_lock_ticks(1000000);
+    s_apu_on = 1;
+    fprintf(stderr, "[sync] the APU follows the lock from here\n");
+}
+
+static void apu_sync(void)
+{
+    uint64_t now;
+    if (!s_apu_on)
+        return;
+    now = sl_lock_ticks(1000000);
+    if (now > s_apu_us) {
+        mcpx_apu_ff_advance((int64_t)(now - s_apu_us));
+        s_apu_us = now;
+    }
+    apu_wait("sync");
+}
+
 static int io_busy(void)
 {
     uint32_t pool = MEM32(0x00383938u), k, w;
@@ -371,6 +429,7 @@ static void sync_io(const char *where)
         return;
     }
     atomic_store(&s_wait_slot, -1);
+    apu_sync();
     for (n = 0; n < 1500 && quiet < 2; n++) {
         quiet = io_busy() ? 0 : quiet + 1;   /* idle twice in a row: a read just asked for has woken its worker */
         if (quiet == 2)
@@ -674,6 +733,8 @@ void hppoa_chapter_start(void)
         sync_io("chapter start");
         align_clocks();
         audio_align();
+        if (hppoa_sync_loads_on() && xbox_cs_held() == 0)
+            apu_start();
     }
 }
 
