@@ -186,14 +186,6 @@ void hppoa_swap(uint32_t flags)
     hppoa_hz_sync();
 }
 
-static void sleep_host_vblank(void)
-{
-    struct timespec d = { 0, 16683333L };   /* one NTSC vblank; sl_lock_wait_read sleeps the other */
-    int depth = xbox_gil_suspend();
-    nanosleep(&d, NULL);
-    xbox_gil_resume(depth);
-}
-
 /* ---- load sync (proof runs) --------------------------------------------------------------------------------------
  * The archive and stream workers (thread 0x14A650(i), up to 32 slots of 0xB8 bytes at [0x383938]: +0 started, +0x10
  * the request in hand, +0x14 the queue with its count at +0, +0x4C the done list, +0x84 the object it waits on when
@@ -520,9 +512,8 @@ void hppoa_tick_enter(uint32_t ret)
         fprintf(stderr, "[lock] tick %06X at step %ld: lock units %llu since the origin, vblanks %llu, swaps %u\n", ret,
                 sl_race_steps(), (unsigned long long)lock_units(), (unsigned long long)sl_lock_vblanks(), s_swaps);
     if (hppoa_load_tick(&s_rule, s_swaps, sl_lock_ticks(60000), HPPOA_FRAME_UNITS)) {
-        /* a frame with no present: two vblanks (sl_lock_wait_read moves the present word's interval) and the host
-         * takes as long */
-        sleep_host_vblank();
+        /* a frame with no present: the present word's interval (two vblanks); sl_lock_wait_read sleeps the host as
+         * long */
         sl_lock_wait_read();
         hppoa_hz_sync();
         if (++load_ticks <= 3 || load_ticks % 1000 == 0 || lock_trace())
