@@ -1,0 +1,49 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 sanyokkua and contributors. MIT License (see LICENSES/MIT.txt).
+ *
+ * hooks.c -- Harry Potter and the Prisoner of Azkaban's overrides of lifted functions. engine/tools/regen.sh passes
+ * this file to the lifter: a `void sub_XXXXXXXX(void)` here replaces the lifted function, `extern void
+ * sub_XXXXXXXX_gen(void);` keeps the lifted body under that name so a wrapper can call it. */
+#define RECOMP_GENERATED_CODE 1   /* the register names (eax, esp, ...) */
+#include "recomp_funcs.h"
+#include "xdk/xdk_hooks.h"
+
+/* ---- XDK library (bodies in engine/src/xdk) ----------------------------------------------------------------------
+ * The title is built with XDK 5849, the version the bodies were written for. Each function below was compared
+ * instruction by instruction with NFS Underground 2's and FlatOut's (5849): 0 differences, only absolute addresses
+ * moved (checked 2026-12-22). So the bodies apply as they are: device pointer +0x2C / +0x30 (fence at
+ * 0x26C541..0x26C54C), the D3D block's +0x1BC flip count (vblank, 0x26DFDE), the DSP scratch [[[ecx+8]+0x10]] + 0x810
+ * (0x2B8B18), and the AC'97 reset's call layout (returns 0x2BE426, 0x2BE479, 0x2BE481: offsets 0x14, 0x67, 0x6F).
+ * The NABM table at 0x2BF060 holds the same eight words as NFS Underground 2's. */
+extern void sub_0026C540_gen(void);   /* D3D: wait for a fence (D3D_BlockOnTime, ret 8) */
+extern void sub_0026DF00_gen(void);   /* D3D: vblank handler */
+extern void sub_0026E470_gen(void);   /* D3D: PGRAPH software-method handler */
+extern void sub_0026D29D_gen(void);   /* D3D: load the DAC palette (ret 4; SetGammaRamp 0x267230 calls it) */
+extern void sub_002B8B0D_gen(void);   /* DirectSound: post a command to the DSP */
+
+static const XdkAddrs k_xdk = {
+    .d3d_device_ptr = 0x00275FE8u,
+    .ac97_nabm_table = 0x002BF060u,
+    .ds_lock = sub_002B6710,
+    .ds_unlock = sub_002B6732,
+    .ac97_rearm = sub_002BE21C,
+    .ac97_reset_va = 0x002BE412u,
+    .ac97_ret_lock = 0x14, .ac97_ret_rearm = 0x67, .ac97_ret_unlock = 0x6F,
+};
+
+/* The C runtime's memmove (memcpy is the same code), linked twice: both copies jump through a register jump table. */
+void sub_0013E2F0(void) { xdk_memmove_cdecl(); }
+void sub_0013FF20(void) { xdk_memmove_cdecl(); }
+void sub_0026C540(void) { xdk_d3d_fence(&k_xdk, sub_0026C540_gen); }
+void sub_0026DF00(void) { xdk_d3d_vblank(sub_0026DF00_gen); }
+void sub_0026E470(void) { xdk_d3d_pgraph(sub_0026E470_gen); }
+void sub_0026D29D(void) { xdk_d3d_dac_palette(sub_0026D29D_gen); }
+void sub_002B8B0D(void) { xdk_dsound_dsp_post(sub_002B8B0D_gen); }
+void sub_002BE412(void) { xdk_ac97_reset(&k_xdk); }
+
+/* Guest addresses the game's own C code answers for indirect calls (none). */
+recomp_func_t recomp_lookup_manual(uint32_t va)
+{
+    (void)va;
+    return (recomp_func_t)0;
+}
