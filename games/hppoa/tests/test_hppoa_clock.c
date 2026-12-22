@@ -4,6 +4,7 @@
  * The step lock's rules (hppoa_logic.h, clock.c): which reads get the lock's time, which presents are frames, the
  * load tick rule, the 100 Hz counters, the wait-loop polls and the seed values. */
 #include <stdio.h>
+#include <string.h>
 #include "hppoa_logic.h"
 
 static int fails;
@@ -62,13 +63,33 @@ int main(void)
 
     /* load tick rule: the first tick is no load tick; a tick after a present is none; two ticks in a row are */
     {
-        HppoaTickRule r = { 0, 0 };
-        CHECK(!hppoa_load_tick(&r, 0));
-        CHECK(hppoa_load_tick(&r, 0));
-        CHECK(!hppoa_load_tick(&r, 1));
-        CHECK(!hppoa_load_tick(&r, 3));
-        CHECK(hppoa_load_tick(&r, 3));
-        CHECK(hppoa_load_tick(&r, 3));
+        HppoaTickRule r = { 0, 0, 0 };
+        CHECK(!hppoa_load_tick(&r, 0, 0, HPPOA_FRAME_UNITS));
+        CHECK(hppoa_load_tick(&r, 0, 0, HPPOA_FRAME_UNITS));
+        CHECK(!hppoa_load_tick(&r, 1, 0, HPPOA_FRAME_UNITS));
+        CHECK(!hppoa_load_tick(&r, 3, 0, HPPOA_FRAME_UNITS));
+        CHECK(hppoa_load_tick(&r, 3, 0, HPPOA_FRAME_UNITS));
+        CHECK(hppoa_load_tick(&r, 3, 0, HPPOA_FRAME_UNITS));
+    }
+    /* ... and it counts what wait polls added since the tick before: less than a frame still gets the frame (the lock
+     * ends on the tick before + one frame either way), a frame or more already was the frame */
+    {
+        HppoaTickRule r = { 0, 0, 0 };
+        uint64_t t = 100000;
+        CHECK(!hppoa_load_tick(&r, 5, t, HPPOA_FRAME_UNITS));
+        hppoa_tick_done(&r, t);
+        CHECK(hppoa_load_tick(&r, 5, t + 600, HPPOA_FRAME_UNITS));      /* one 100 Hz poll: still a frame short */
+        hppoa_tick_done(&r, t + HPPOA_FRAME_UNITS);
+        t += HPPOA_FRAME_UNITS;
+        CHECK(hppoa_load_tick(&r, 5, t + HPPOA_FRAME_UNITS - 1, HPPOA_FRAME_UNITS));
+        hppoa_tick_done(&r, t + HPPOA_FRAME_UNITS);
+        t += HPPOA_FRAME_UNITS;
+        CHECK(!hppoa_load_tick(&r, 5, t + HPPOA_FRAME_UNITS, HPPOA_FRAME_UNITS));   /* the polls took the frame */
+        hppoa_tick_done(&r, t + HPPOA_FRAME_UNITS);
+        t += HPPOA_FRAME_UNITS;
+        CHECK(!hppoa_load_tick(&r, 5, t + 9 * 600, HPPOA_FRAME_UNITS));
+        hppoa_tick_done(&r, t + 9 * 600);
+        CHECK(!hppoa_load_tick(&r, 6, t + 9 * 600, HPPOA_FRAME_UNITS));            /* a present between: none */
     }
 
     /* the rule's effect on the clock: every tick one frame (two vblanks) later gives 33/34 ms steps, never the cap;
@@ -118,21 +139,63 @@ int main(void)
         CHECK(a == 0 && b == 1);
     }
 
-    /* wait-loop polls: the second poll of a site in one pass advances, a new pass or another site starts over, the
-     * main frame's dispatch never advances and breaks a run */
+    /* wait-loop polls: the second poll of a site from the same frame in one pass advances, a new pass or another site
+     * starts over, the main frame's dispatch never advances and breaks a run */
     {
-        HppoaSpin s = { 0, 0, 0 };
-        CHECK(!hppoa_spin_poll(&s, 0x61215u, 1));
-        CHECK(hppoa_spin_poll(&s, 0x61215u, 1));
-        CHECK(hppoa_spin_poll(&s, 0x61215u, 1));
+        HppoaSpin s;
+        memset(&s, 0, sizeof s);
+        CHECK(!hppoa_spin_poll(&s, 0x61215u, 0xF7FE00u, 1));
+        CHECK(hppoa_spin_poll(&s, 0x61215u, 0xF7FE00u, 1));
+        CHECK(hppoa_spin_poll(&s, 0x61215u, 0xF7FE00u, 1));
         CHECK(s.n == 3);
-        CHECK(!hppoa_spin_poll(&s, 0x61215u, 2));    /* a tick or a present between */
-        CHECK(!hppoa_spin_poll(&s, 0x13A0B8u, 2));   /* another site */
-        CHECK(!hppoa_spin_poll(&s, 0x61215u, 2));
-        CHECK(!hppoa_spin_poll(&s, HPPOA_MAIN_DISPATCH, 2));
-        CHECK(!hppoa_spin_poll(&s, HPPOA_MAIN_DISPATCH, 2));
-        CHECK(!hppoa_spin_poll(&s, 0x61215u, 2));
-        CHECK(hppoa_spin_poll(&s, 0x61215u, 2));
+        CHECK(!hppoa_spin_poll(&s, 0x61215u, 0xF7FE00u, 2));    /* a tick or a present between */
+        CHECK(!hppoa_spin_poll(&s, 0x13A0B8u, 0xF7FD00u, 2));   /* another site */
+        CHECK(!hppoa_spin_poll(&s, HPPOA_MAIN_DISPATCH, 0xF7FF00u, 2));
+        CHECK(!hppoa_spin_poll(&s, 0x61215u, 0xF7FE00u, 2));    /* the main dispatch ended the round */
+        CHECK(hppoa_spin_poll(&s, 0x61215u, 0xF7FE00u, 2));
+    }
+    /* a loop through two sites (A,B,A,B,...) moves once a round, not never and not twice */
+    {
+        HppoaSpin s;
+        int k, moves = 0;
+        memset(&s, 0, sizeof s);
+        for (k = 0; k < 10; k++) {
+            moves += hppoa_spin_poll(&s, 0x61215u, 0xF7FE00u, 7);
+            moves += hppoa_spin_poll(&s, 0x683E8u, 0xF7FD80u, 7);
+        }
+        CHECK(moves == 9);
+    }
+    /* straight-line calls: the same site twice from different frames (a function called from two places) is no loop;
+     * different sites once each are none either */
+    {
+        HppoaSpin s;
+        memset(&s, 0, sizeof s);
+        CHECK(!hppoa_spin_poll(&s, 0x135AB6u, 0xF7FC00u, 3));
+        CHECK(!hppoa_spin_poll(&s, 0x135AB6u, 0xF7FB40u, 3));
+        CHECK(!hppoa_spin_poll(&s, 0x1AAAACu, 0xF7FC00u, 3));
+        CHECK(!hppoa_spin_poll(&s, 0x13A0B8u, 0xF7FC00u, 3));
+    }
+    /* the archive request wait never moves the lock and leaves the round of the loop around it as it is */
+    {
+        HppoaSpin s;
+        memset(&s, 0, sizeof s);
+        CHECK(!hppoa_spin_poll(&s, 0x61215u, 0xF7FE00u, 4));
+        CHECK(!hppoa_spin_poll(&s, HPPOA_ARCHIVE_WAIT, 0xF7FA00u, 4));
+        CHECK(!hppoa_spin_poll(&s, HPPOA_ARCHIVE_WAIT, 0xF7FA00u, 4));
+        CHECK(!hppoa_spin_poll(&s, HPPOA_ARCHIVE_WAIT, 0xF7FA00u, 4));
+        CHECK(hppoa_spin_poll(&s, 0x61215u, 0xF7FE00u, 4));
+        CHECK(!hppoa_spin_poll(&s, HPPOA_ARCHIVE_WAIT, 0xF7FA00u, 4));
+        CHECK(hppoa_spin_poll(&s, 0x61215u, 0xF7FE00u, 4));
+    }
+    /* more frames than keys: the oldest is forgotten, the newest still found */
+    {
+        HppoaSpin s;
+        uint32_t k;
+        memset(&s, 0, sizeof s);
+        for (k = 0; k < HPPOA_SPIN_KEYS + 2; k++)
+            CHECK(!hppoa_spin_poll(&s, 0x100000u + k, 0xF7F000u, 5));
+        CHECK(hppoa_spin_poll(&s, 0x100000u + HPPOA_SPIN_KEYS + 1, 0xF7F000u, 5));
+        CHECK(!hppoa_spin_poll(&s, 0x100000u, 0xF7F000u, 5));
     }
 
     /* load sync: a worker counts as busy unless idle in its wait with nothing queued; unstarted slots never */
@@ -141,6 +204,45 @@ int main(void)
     CHECK(hppoa_worker_busy(1, 1, 1, 0));
     CHECK(hppoa_worker_busy(1, 0, 0, 0));              /* the callback runs after the request is cleared */
     CHECK(!hppoa_worker_busy(0, 0, 3, 0));
+
+    /* the load sync's gate: open while the game thread waits for every worker, or in a read wait for this slot's
+     * request (or any slot's); closed otherwise */
+    CHECK(hppoa_gate_open(1, -1, 3));
+    CHECK(hppoa_gate_open(1, 5, 3));
+    CHECK(hppoa_gate_open(0, 3, 3));
+    CHECK(!hppoa_gate_open(0, 5, 3));
+    CHECK(!hppoa_gate_open(0, -1, 0));
+    CHECK(hppoa_gate_open(0, HPPOA_WAIT_ALL, 0));      /* a read wait that names no slot */
+    CHECK(hppoa_gate_open(0, HPPOA_WAIT_ALL, 31));
+
+    /* the ticks getter off the game thread: the lock's count on the game thread's offsets, once it took over */
+    {
+        HppoaHz h = { 0, 0, 0 };
+        uint32_t a, b;
+        CHECK(hppoa_hz_read(&h, 1234, 50) == 1234);
+        hppoa_hz_values(&h, 500, 700, 20, &a, &b);
+        CHECK(hppoa_hz_read(&h, 500, 20) == 500);
+        CHECK(hppoa_hz_read(&h, 500, 27) == 507);   /* the game thread has not written 507 yet: no stale value */
+    }
+
+    /* the audio worker's rounds: one due per 100 Hz count of the lock since the take-over; the next one runs only
+     * at a lock-free point of the game thread and only once due */
+    CHECK(hppoa_audio_due(7, 1000, 1000) == 7);
+    CHECK(hppoa_audio_due(7, 1000, 1599) == 7);
+    CHECK(hppoa_audio_due(7, 1000, 1600) == 8);
+    CHECK(hppoa_audio_due(7, 1000, 1000 + 60000) == 107);   /* a second: 100 rounds */
+    CHECK(hppoa_audio_go(1, 7, 8));
+    CHECK(!hppoa_audio_go(1, 8, 8));       /* not due yet: it waits for the lock */
+    CHECK(!hppoa_audio_go(0, 7, 8));       /* due, but the game thread is not waiting */
+
+    /* chapter start: periodic services run at the next dispatch, delayed ones keep their deadline */
+    CHECK(hppoa_rebase_due(1002, 3, 1000) == 1000);
+    CHECK(hppoa_rebase_due(1003, 3, 1000) == 1000);
+    CHECK(hppoa_rebase_due(1000, 1, 1000) == 1000);
+    CHECK(hppoa_rebase_due(998, 1, 1000) == 1000);      /* overdue */
+    CHECK(hppoa_rebase_due(1150, 10, 1000) == 1150);    /* a delay longer than its period */
+    CHECK(hppoa_rebase_due(5, 3, 0xFFFFFFFEu) == 5);   /* across the wrap: due 7 later, longer than its period */
+    CHECK(hppoa_rebase_due(1, 3, 0xFFFFFFFEu) == 0xFFFFFFFEu);
 
     /* seeds: fixed per value, different per value, Park-Miller's stored word unmasks into [1, 2^31 - 2] */
     {

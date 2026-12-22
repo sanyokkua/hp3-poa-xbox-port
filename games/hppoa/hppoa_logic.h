@@ -236,15 +236,24 @@ static inline int hppoa_tick_count_locked(uint32_t ret)
 /* The load tick rule: a tick of the game clock with no counted present since the tick before (the train load spins
  * without presenting; a loading frame ticks inside the main pass) is a frame of its own: one locked step. Without it
  * the clock's floor (33 ms) runs the game ahead of the frozen counter and the next tick's negative step reads as the
- * 100 ms cap (+33, +100 per pair of ticks). `swaps` is the count of counted presents so far. */
-typedef struct { int seen; unsigned swaps; } HppoaTickRule;
-static inline int hppoa_load_tick(HppoaTickRule *r, unsigned swaps)
+ * 100 ms cap (+33, +100 per pair of ticks). `swaps` is the count of counted presents so far. Wait-loop polls since the
+ * tick before may have moved the lock already (`now_u`, lock units): when they moved it a whole frame (`frame_u`) or
+ * more, that was the frame and nothing is added. hppoa_tick_done records the tick's time once its frame is added. */
+typedef struct { int seen; unsigned swaps; uint64_t at_u; } HppoaTickRule;
+static inline int hppoa_load_tick(HppoaTickRule *r, unsigned swaps, uint64_t now_u, uint64_t frame_u)
 {
-    int load = r->seen && swaps == r->swaps;
+    int load = r->seen && swaps == r->swaps && now_u - r->at_u < frame_u;
     r->seen = 1;
     r->swaps = swaps;
     return load;
 }
+
+static inline void hppoa_tick_done(HppoaTickRule *r, uint64_t now_u)
+{
+    r->at_u = now_u;
+}
+
+enum { HPPOA_FRAME_UNITS = 2 * 1001 };   /* a frame: the two NTSC vblanks the device asks a present for, in lock units */
 
 /* The 100 Hz counters [0x3836C0] (ticks) and [0x3836C4] (the timed services' clock) under the lock: their values at
  * the take-over plus the lock's 100 Hz count since then, so they never step back. */
@@ -260,26 +269,54 @@ static inline void hppoa_hz_values(HppoaHz *h, uint32_t cur0, uint32_t cur4, uin
     *v4 = h->off4 + ticks;
 }
 
-/* A wait loop on the timed services: the same dispatch site (0x147BC0's caller, or the caller of the service+yield
- * helper 0x1A7A70) polled again with no tick and no present between. Each poll after the first is one 100 Hz tick of
- * the lock (the host sleeps as long), so what the loop waits for (a service due, the movie clock, a deadline) comes
- * on the console's time. The main frame's own dispatch is never a poll. Returns 1 for a poll that advances. */
-enum { HPPOA_MAIN_DISPATCH = 0x00115D3Bu };
-typedef struct { uint32_t site; unsigned long pass; unsigned n; } HppoaSpin;
-static inline int hppoa_spin_poll(HppoaSpin *s, uint32_t site, unsigned long pass)
+/* The ticks getter's answer off the game thread (the PathFinder music on the audio thread, 0x20B159): the lock's count
+ * now on the game thread's offsets, not the value the game thread last wrote; `cur` until the game thread took over. */
+static inline uint32_t hppoa_hz_read(const HppoaHz *h, uint32_t cur, uint32_t ticks)
 {
-    if (site == HPPOA_MAIN_DISPATCH) {
-        s->site = 0;
+    return h->based ? h->off0 + ticks : cur;
+}
+
+/* A wait loop on the timed services: a dispatch from the same site (0x147BC0's caller, or the caller of the
+ * service+yield helper 0x1A7A70) with the same stack pointer (the same frame: a loop's poll, not the same function
+ * called again from elsewhere) again with no tick and no present between. Each such poll is one 100 Hz tick of the
+ * lock (the host sleeps as long), so what the loop waits for (a service due, the movie clock, a deadline) comes on the
+ * console's time. A loop that polls through two sites (A,B,A,B) moves once a round: a repeat starts the next round.
+ * The main frame's own dispatch is never a poll and ends any round. The archive request wait (0x14AE6F) waits for a
+ * read only (no service it runs is due at an unchanged time): it never moves the lock and leaves the round as it is,
+ * so how long the host's read took changes nothing. Returns 1 for a poll that advances. */
+enum { HPPOA_MAIN_DISPATCH = 0x00115D3Bu, HPPOA_ARCHIVE_WAIT = 0x0014AE6Fu, HPPOA_SPIN_KEYS = 8 };
+typedef struct { uint32_t site, sp; } HppoaSpinKey;
+typedef struct { unsigned long pass; int n_keys; HppoaSpinKey key[HPPOA_SPIN_KEYS]; unsigned n; uint32_t site; } HppoaSpin;
+static inline int hppoa_spin_poll(HppoaSpin *s, uint32_t site, uint32_t sp, unsigned long pass)
+{
+    int k;
+    if (site == HPPOA_ARCHIVE_WAIT)
         return 0;
-    }
-    if (site != s->site || pass != s->pass) {
-        s->site = site;
+    if (site == HPPOA_MAIN_DISPATCH || pass != s->pass) {
+        s->n_keys = 0;
         s->pass = pass;
-        s->n = 1;
-        return 0;
+        if (site == HPPOA_MAIN_DISPATCH)
+            return 0;
     }
-    s->n++;
-    return 1;
+    for (k = 0; k < s->n_keys; k++)
+        if (s->key[k].site == site && s->key[k].sp == sp)
+            break;
+    if (k < s->n_keys) {                     /* a repeat: one round of the loop; the next round starts here */
+        s->n = site == s->site ? s->n + 1 : 2;
+        s->site = site;
+        s->key[0] = s->key[k];
+        s->n_keys = 1;
+        return 1;
+    }
+    if (s->n_keys == HPPOA_SPIN_KEYS) {      /* full: the oldest goes */
+        for (k = 1; k < HPPOA_SPIN_KEYS; k++)
+            s->key[k - 1] = s->key[k];
+        s->n_keys--;
+    }
+    s->key[s->n_keys].site = site;
+    s->key[s->n_keys].sp = sp;
+    s->n_keys++;
+    return 0;
 }
 
 /* Load sync: an archive worker slot (its thread started) is busy unless it is idle in its wait with an empty queue:
@@ -289,6 +326,39 @@ static inline int hppoa_worker_busy(uint32_t started, int idle, uint32_t queued,
 {
     (void)in_hand;
     return started == 1 && (queued || !idle);
+}
+
+/* Load sync's gate (proof runs): a worker takes a request from its queue (and publishes one it finished: the done
+ * list, the request's callback, its event) only while the game thread can see what it does at the same point in every
+ * run: while it waits for the workers at a point where it holds no guest lock (`sync_all`), or while it waits in a
+ * read wait that holds a lock and needs the read to go on (`wait_slot`: that slot, HPPOA_WAIT_ALL every slot, -1
+ * none). Elsewhere the worker waits, and the next such point lets it go. */
+enum { HPPOA_WAIT_ALL = 32 };
+static inline int hppoa_gate_open(int sync_all, int wait_slot, int slot)
+{
+    return sync_all || wait_slot == HPPOA_WAIT_ALL || (wait_slot >= 0 && wait_slot == slot);
+}
+
+/* The Tb audio worker's rounds in a proof run (clock.c hppoa_audio_round): the rounds due are those since the
+ * take-over (`base_n` done then, at lock units `base_u`) plus one per 100 Hz count of the lock since (600 units);
+ * round done+1 may start once it is due and while the game thread waits at a lock-free point. */
+static inline unsigned long hppoa_audio_due(unsigned long base_n, uint64_t base_u, uint64_t now_u)
+{
+    return base_n + (unsigned long)((now_u - base_u) / 600u);
+}
+
+static inline int hppoa_audio_go(int sync_all, unsigned long done, unsigned long due)
+{
+    return sync_all && done < due;
+}
+
+/* Proof mode at a chapter start: the timed services' phase. A periodic service (due within one period of now) runs at
+ * the next dispatch and on its period from there, in every run alike; a delayed one (due further out, or never yet
+ * run) keeps its deadline. Returns the new deadline. */
+static inline uint32_t hppoa_rebase_due(uint32_t due, uint32_t period, uint32_t now)
+{
+    int32_t left = (int32_t)(due - now);
+    return left <= (int32_t)period ? now : due;
 }
 
 /* HPPOA_SEED: every generator's state at New Game's chapter start, from one value (none is seeded from time; they only

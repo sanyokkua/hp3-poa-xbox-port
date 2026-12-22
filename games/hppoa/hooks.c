@@ -112,21 +112,38 @@ void sub_00222B90(void)
 }
 
 /* The timed services' dispatch (cdecl: arg; [0x3836C4] is now). From the service+yield helper 0x1A7A70 (its return
- * 0x1A7A77) the site is that helper's caller, 8 bytes up. */
+ * 0x1A7A77) the site is that helper's caller, 8 bytes up. In the archive request wait (return 0x14AE6F) ebx holds the
+ * request's handle. */
 extern void sub_00147BC0_gen(void);
 void sub_00147BC0(void)
 {
     uint32_t ret = MEM32(esp);
-    hppoa_dispatch(ret == 0x001A7A77u ? MEM32(esp + 8) : ret);
+    hppoa_dispatch(ret == 0x001A7A77u ? MEM32(esp + 8) : ret, esp, ebx);
     sub_00147BC0_gen();
 }
 
-/* The 100 Hz tick getters: GetTicks [0x3836C0] and its delta since the last call. */
+/* The 100 Hz tick getters: GetTicks [0x3836C0] (off the game thread: the lock's count, memory untouched) and its delta
+ * since the last call. */
 extern void sub_00147910_gen(void);
 void sub_00147910(void)
 {
+    uint32_t v;
+    if (hppoa_hz_offthread(&v)) {
+        eax = v;
+        esp += 4;
+        return;
+    }
     hppoa_hz_sync();
     sub_00147910_gen();
+}
+
+/* A timed service's registration (cdecl: callback, period, delay): its deadline is now [0x3836C4] + delay, so the
+ * counters are brought to the lock's time first. */
+extern void sub_00147A60_gen(void);
+void sub_00147A60(void)
+{
+    hppoa_hz_sync();
+    sub_00147A60_gen();
 }
 
 extern void sub_00147920_gen(void);
@@ -157,6 +174,42 @@ void sub_00222580(void)
     hppoa_worker_idle(obj, 1);
     sub_00222580_gen();
     hppoa_worker_idle(obj, 0);
+}
+
+/* The archive queue's lock (0x222A40: enter the slot's critical section, cdecl: queue). From the worker before it takes
+ * a request (return 0x14A69E) or publishes one it finished (return 0x14A836): the load sync's gate (clock.c). */
+extern void sub_00222A40_gen(void);
+void sub_00222A40(void)
+{
+    if (MEM32(esp) == 0x0014A69Eu || MEM32(esp) == 0x0014A836u)
+        hppoa_worker_gate(MEM32(esp + 4));
+    sub_00222A40_gen();
+}
+
+/* The archive request poll (cdecl: handle; 0 pending, else its status): the load sync's point before it (clock.c). */
+extern void sub_0014AA70_gen(void);
+void sub_0014AA70(void)
+{
+    hppoa_request_poll(MEM32(esp));
+    sub_0014AA70_gen();
+}
+
+/* The game's Sleep (cdecl: ms): from the memory card worker's round (return 0x223BA0) the round is counted. */
+extern void sub_00147D80_gen(void);
+void sub_00147D80(void)
+{
+    uint32_t ret = MEM32(esp);
+    sub_00147D80_gen();
+    if (ret == 0x00223BA0u)
+        hppoa_card_round();
+}
+
+/* The memory card's mailbox poll (cdecl, one argument): the load sync waits for a request's answer first (clock.c). */
+extern void sub_002247C0_gen(void);
+void sub_002247C0(void)
+{
+    hppoa_card_poll();
+    sub_002247C0_gen();
 }
 
 /* ---- research switches (devtools.c; each off unless its HPPOA_* variable is set) ---------------------------------- */

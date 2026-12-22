@@ -14,7 +14,13 @@ void hppoa_tick_enter(uint32_t ret);         /* the game clock's tick 0x1A7450: 
 void hppoa_tick_leave(uint32_t ret);         /* after it: the step log on the task runner's tick */
 uint32_t hppoa_tick_count(uint32_t ret, uint32_t host);   /* GetTickCount for a call returning to ret */
 int hppoa_park_timer(void);                  /* the XAPI 100 Hz timer's callback: 1 = parked (do not run it) */
-void hppoa_dispatch(uint32_t site);          /* the timed services' dispatch 0x147BC0, from site */
+void hppoa_dispatch(uint32_t site, uint32_t sp, uint32_t handle); /* the timed services' dispatch 0x147BC0, from site;
+                                              * sp its stack pointer, handle the request wait's ebx */
+int hppoa_hz_offthread(uint32_t *out);       /* the ticks getter off the game thread: 1 and the lock's count */
+void hppoa_worker_gate(uint32_t queue);      /* an archive worker is about to take or publish a request */
+void hppoa_request_poll(uint32_t ret);       /* the archive request poll 0x14AA70, returning to ret */
+void hppoa_card_round(void);                 /* the memory card worker went round once */
+void hppoa_card_poll(void);                  /* the game thread takes the memory card's answer (0x2247C0) */
 void hppoa_hz_sync(void);                    /* the 100 Hz counters from the lock (game thread) */
 void hppoa_chapter_start(void);              /* the chapter start 0x115390: a level start for the proof tools */
 void hppoa_pad_state(uint32_t state);        /* pad 1's state after the game's own read: record / replay */
