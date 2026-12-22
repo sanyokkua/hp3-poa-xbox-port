@@ -13,7 +13,8 @@
  *   viewport    one narrower than the screen is the map's (0x23D30): squeezed into the 4:3 middle, its projection as is.
  *   texture     0x52FA0..0x52FE0 draws an object into a texture with the projection in force: the game's own is sent
  *               again for it, and the wide one after it.
- *   2D          0x32010 / 0x32270 in 640x480: into the 4:3 middle; plain full-width shapes stay full.
+ *   2D          0x32010 / 0x32270 in 640x480: into the 4:3 middle; plain full-width shapes and the
+ *               cutscenes' bars stay full.
  *   refraction  0x30B40 finds its place in the frame's copy with renderer +0x210 (view x projection): x column.
  *   glow        0x24A9C0 projects by itself: its vertices, and where it samples the frame, move to the middle rule's
  *               place, which is where the wide projection puts the same point.
@@ -27,6 +28,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "recomp_funcs.h"
+#include "common/steplock.h"
 #include "guest.h"
 #include "hppoa_logic.h"
 #include "view.h"
@@ -35,6 +37,7 @@ extern double xbox_video_aspect(void);
 extern void sub_002672C0_gen(void);
 extern void sub_00266BD0_gen(void);
 
+#define SCREEN_MODE 0x00394FA4u
 #define RENDERER 0x0030F948u   /* the renderer; +8 the screen's width in pixels */
 
 static int s_inset;            /* the viewport is the map's */
@@ -44,7 +47,15 @@ static int s_have;             /* bit 0: s_proj, bit 1: s_const hold the game's 
 static uint32_t s_proj[16], s_const[16];
 static struct { unsigned proj, kept, constant, viewport, middle, full, refraction, glow; } s_n;
 
-static float wide(void) { return hppoa_view_wide(xbox_video_aspect()); }
+/* The factor, taken once a frame (hppoa_view_frame): the settings menu changes the shape from another thread, and one
+ * camera's two uploads must agree. */
+static float s_wide;
+static float wide(void)
+{
+    if (s_wide == 0.0f)
+        s_wide = hppoa_view_wide(xbox_video_aspect());
+    return s_wide;
+}
 
 static void put(HppoaPatches *p, uint32_t va, float v)
 {
@@ -156,6 +167,8 @@ static void send_again(void)
 
 void hppoa_view_texture(int on)
 {
+    if (on == s_texture)
+        return;
     s_texture = on;
     send_again();
 }
@@ -191,6 +204,27 @@ void hppoa_view_viewport(void (*gen)(void))
 
 /* ---- 2D ---------------------------------------------------------------------------------------------------------- */
 
+static int s_log = -1;         /* HPPOA_VIEW_LOG: 1 counts, 2 also each shape that is nearly as wide as the screen */
+
+static void log_wide_shape(uint32_t ret, uint32_t args, float x0, float x1, uint32_t texture, int full)
+{
+    static uint32_t seen[256];
+    static unsigned n;
+    uint32_t h = ret ^ (uint32_t)(int)x0 * 31u ^ (uint32_t)(int)x1 * 131u ^ texture * 7u ^ MEM32(args + 4) * 13u;
+    unsigned k;
+    if (s_log != 2 || x1 - x0 <= 500.0f || n == 256)
+        return;
+    for (k = 0; k < n; k++)
+        if (seen[k] == h)
+            return;
+    seen[n++] = h;
+    fprintf(stderr, "[view] 2D from %08X: x %.2f..%.2f texture %08X: %s; args", ret, x0, x1, texture,
+            full ? "full" : "middle");
+    for (k = 0; k < 14; k++)
+        fprintf(stderr, " %08X", MEM32(args + 4u * k));
+    fprintf(stderr, "\n");
+}
+
 void hppoa_view_rect(void (*gen)(void))
 {
     HppoaPatches p = { 0 };
@@ -199,7 +233,9 @@ void hppoa_view_rect(void (*gen)(void))
     /* 0x20D8FD: the full-screen effect, a picture of the whole view */
     if (s != 1.0f && !s_texture && MEM32(esp) != 0x0020D8FDu) {
         float x = MEMF(esp + 4), w = MEMF(esp + 12);
-        if (hppoa_view_full_width(x, x + w, MEM32(esp + 24) != 0))
+        int full = hppoa_view_full_width(x, x + w, MEM32(esp + 24) != 0);
+        log_wide_shape(MEM32(esp), esp + 4, x, x + w, MEM32(esp + 24), full);
+        if (full)
             s_n.full++;
         else {
             put(&p, esp + 4, hppoa_view_mid(x, s));
@@ -219,9 +255,17 @@ void hppoa_view_triangle(void (*gen)(void))
     if (s != 1.0f && !s_texture) {
         float a = MEMF(esp + 4), b = MEMF(esp + 12), c = MEMF(esp + 20);
         float lo = a < b ? a : b, hi = a < b ? b : a;
+        int full;
         lo = c < lo ? c : lo;
         hi = c > hi ? c : hi;
-        if (hppoa_view_full_width(lo, hi, MEM32(esp + 32) != 0))
+        float d = MEMF(esp + 8), e = MEMF(esp + 16), f = MEMF(esp + 24);
+        float top = d < e ? d : e, bottom = d < e ? e : d;
+        top = f < top ? f : top;
+        bottom = f > bottom ? f : bottom;
+        full = hppoa_view_full_width(lo, hi, MEM32(esp + 32) != 0) ||
+               hppoa_view_bar(lo, hi, top, bottom, MEM32(SCREEN_MODE));
+        log_wide_shape(MEM32(esp), esp + 4, lo, hi, MEM32(esp + 32), full);
+        if (full)
             s_n.full++;
         else {
             put(&p, esp + 4, hppoa_view_mid(a, s));
@@ -272,21 +316,55 @@ void hppoa_view_vertices(void (*gen)(void))
     hppoa_unpatch(&p);
 }
 
-/* ---- HPPOA_VIEW_LOG=1: what was changed, every 300 frames ------------------------------------------------------- */
+/* ---- once a frame, and the proof tools -------------------------------------------------------------------------- */
 
 void hppoa_view_frame(void)
 {
-    static int on = -1;
     static unsigned frames;
 
-    if (on < 0) {
+    s_wide = hppoa_view_wide(xbox_video_aspect());
+    if (s_log < 0) {
         const char *v = getenv("HPPOA_VIEW_LOG");
-        on = v && *v && strcmp(v, "0") != 0;
+        s_log = v ? atoi(v) : 0;
     }
-    if (!on || ++frames % 300)
+    if (s_log <= 0 || ++frames % 300)
         return;
     fprintf(stderr, "[view] frame %u wide %.4f: projections %u wide %u kept, constants %u, map viewports %u, 2D %u middle "
-            "%u full, refraction %u, glow %u\n", frames, wide(), s_n.proj, s_n.kept, s_n.constant, s_n.viewport,
+            "%u full, refraction %u, glow %u\n", frames, s_wide, s_n.proj, s_n.kept, s_n.constant, s_n.viewport,
             s_n.middle, s_n.full, s_n.refraction, s_n.glow);
     memset(&s_n, 0, sizeof s_n);
+}
+
+/* HPPOA_VIEW_SNAP=<tick>,... with HPPOA_VIEW_SNAP_DIR: the guest's memory (RAM from 0x10000, then the contiguous window
+ * at 0x80000000) after that line of the step log: <dir>/m<tick>.bin, so
+ * runs in two picture shapes can be compared. Reads only. */
+void hppoa_view_tick(uint32_t ret)
+{
+    static const char *list = "", *dir;
+    static int ready;
+    const char *p;
+    char name[600], *end;
+    long tick = sl_race_steps() - 1;   /* the line just written */
+    FILE *f;
+
+    if (ret != 0x00115CF9u || tick < 0)
+        return;
+    if (!ready) {
+        ready = 1;
+        dir = getenv("HPPOA_VIEW_SNAP_DIR");
+        list = dir && getenv("HPPOA_VIEW_SNAP") ? getenv("HPPOA_VIEW_SNAP") : "";
+    }
+    for (p = list; *p; p = *end == ',' ? end + 1 : end) {
+        if (strtol(p, &end, 10) != tick || end == p) {
+            if (end == p)
+                break;
+            continue;
+        }
+        snprintf(name, sizeof name, "%s/m%06ld.bin", dir, tick);
+        if ((f = fopen(name, "wb")) != NULL) {
+            fwrite((const void *)XBOX_PTR(0x00010000u), 1, 0x03FF0000u, f);
+            fwrite((const void *)XBOX_PTR(0x80000000u), 1, 0x04000000u, f);
+            fclose(f);
+        }
+    }
 }

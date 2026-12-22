@@ -99,6 +99,7 @@ void sub_001A7450(void)
     hppoa_tick_enter(ret);
     sub_001A7450_gen();
     hppoa_tick_leave(ret);
+    hppoa_view_tick(ret);
 }
 
 /* The XAPI timer's callback (stdcall, timeSetEvent's 5 arguments; ret 20): it wakes the 100 Hz thread and re-arms
@@ -295,8 +296,10 @@ void sub_00267DB0(void) { hppoa_view_viewport(sub_00267DB0_gen); }
 extern void sub_00052FA0_gen(void);
 void sub_00052FA0(void)
 {
+    int target = MEM32(MEM32(ecx + 4)) != 0;   /* without one it leaves the screen bound */
     sub_00052FA0_gen();
-    hppoa_view_texture(1);
+    if (target)
+        hppoa_view_texture(1);
 }
 extern void sub_00052FE0_gen(void);
 void sub_00052FE0(void)

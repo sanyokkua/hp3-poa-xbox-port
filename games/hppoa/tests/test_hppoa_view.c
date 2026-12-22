@@ -64,6 +64,19 @@ static void test_place(void)
     CHECK(!hppoa_view_full_width(0.0f, 600.0f, 0));
 }
 
+static void test_bars(void)
+{
+    /* the cutscenes' black bars: Apt draws them with a texture, full width, 0..58 and 371.5..481.5 */
+    CHECK(hppoa_view_bar(0.0f, 640.0f, 0.0f, 58.0f, 11));
+    CHECK(hppoa_view_bar(0.0f, 640.0f, 371.5f, 481.5f, 11));
+    CHECK(hppoa_view_bar(-0.31f, 640.31f, 0.7f, 58.7f, 8));     /* sliding in */
+    CHECK(hppoa_view_bar(0.0f, 640.0f, 0.0f, 58.0f, 7));
+    CHECK(!hppoa_view_bar(0.0f, 640.0f, 0.0f, 73.0f, 6));       /* the front end's: with its menu, in the middle */
+    CHECK(!hppoa_view_bar(0.0f, 640.0f, 0.0f, 480.0f, 11));     /* a whole picture */
+    CHECK(!hppoa_view_bar(0.0f, 640.0f, 200.0f, 260.0f, 8));    /* a band across the middle */
+    CHECK(!hppoa_view_bar(20.0f, 620.0f, 0.0f, 58.0f, 11));
+}
+
 static void test_viewport(void)
 {
     int x = 160, w = 320;
@@ -102,6 +115,7 @@ int main(void)
     test_wide();
     test_projection();
     test_place();
+    test_bars();
     test_viewport();
     test_restore();
     if (fails)

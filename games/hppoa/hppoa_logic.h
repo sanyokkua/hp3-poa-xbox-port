@@ -439,6 +439,14 @@ static inline int hppoa_view_full_width(float x0, float x1, int textured)
     return !textured && lo <= 0.5f && hi >= 639.5f;
 }
 
+/* 1 for one of the black bars above and below a cutscene, which Apt draws with a texture: full width, short, at the top
+ * or bottom edge, on a screen that shows the world ([0x394FA4]: 7 pre_ig, 8 ig, 11 widescreen; not the menus'). */
+static inline int hppoa_view_bar(float x0, float x1, float y0, float y1, uint32_t screen)
+{
+    return (screen == 7 || screen == 8 || screen == 11) && x0 <= 0.5f && x1 >= 639.5f && y1 - y0 <= 128.0f &&
+           (y0 <= 2.0f || y1 >= 478.0f);
+}
+
 /* 1 for a viewport that is not the target's whole width (the map's window). */
 static inline int hppoa_view_inset(int x, int w, int target_w) { return x > 0 || w < target_w; }
 
