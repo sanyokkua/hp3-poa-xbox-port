@@ -32,6 +32,7 @@ extern volatile int nv2a_mtl_fps_overlay, nv2a_mtl_fps_corner, nv2a_mtl_fps_size
 extern volatile int nv2a_vk_scale_pct, nv2a_vk_fxaa, nv2a_vk_aniso, nv2a_vk_square;
 void xbox_pad_set_vibration(int on);   // common/xbox_pad.cpp
 volatile int hppoa_skip_cutscenes = -1;   // tweaks.c reads it
+extern volatile int sl_fps60_want;        // steplock.c; clock.c takes it over
 }
 
 #include "../common/engine_rows.inc"
@@ -55,6 +56,8 @@ static void apply_scale_n(int choice, int) { nv2a_vk_scale_pct = 100 * (choice +
 
 static void vibration_apply(int choice, int) { xbox_pad_set_vibration(choice); }
 static void skip_cutscenes_apply(int choice, int) { hppoa_skip_cutscenes = choice; }
+
+static void fps60_apply(int choice, int) { sl_fps60_want = choice; }
 
 static OverlayRow g_rows[] = {
   ROW_DISPLAY
@@ -117,6 +120,12 @@ static OverlayRow g_rows[] = {
    "next scene plays until you press again.",
    "You miss the story. A scene is not cut off, so a long one still takes a few seconds.",
    k_off_on, COUNT(k_off_on), 0, 0, 1, "HPPOA_SKIP_CUTSCENES", k_01, skip_cutscenes_apply, 0, 0, 0, 0, 0},
+  {OV_TWEAKS, 0, "60 fps",
+   "Shows 60 pictures a second instead of the Xbox's 30. Experimental: it changes the game.",
+   "Movement looks smoother. The game runs at its normal speed.",
+   "The game moves with each picture, so every step is half as long and movement differs slightly from the Xbox. From 4x "
+   "Resolution Scale up, some pictures take too long for 60 (measured on an Apple M1 Pro).",
+   k_off_on, COUNT(k_off_on), 0, 0, 1, "HPPOA_FPS60", k_01, fps60_apply, 0, 0, 0, 0, 0},
   ROW_KEYBOARD("Arrows or WASD move Harry and the menus; Enter acts and selects, Esc goes back, Tab opens the inventory. P is Start: it passes the title screen and pauses. The full list is under Controls.")
 };
 

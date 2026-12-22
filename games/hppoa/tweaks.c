@@ -144,7 +144,7 @@ void hppoa_skip_tick(void)
 
 int hppoa_skip_swap(uint32_t flags)
 {
-    if (!hppoa_on_game_thread() || (!s_fast && !s_skip.left_out) || !hppoa_skip_present(&s_skip, flags))
+    if (!hppoa_on_game_thread() || (!s_fast && !s_skip.left_out) || !hppoa_skip_present(&s_skip, flags, sl_fps60 == 1))
         return 0;
     eax = MEM32(MEM32(D3D_DEVICE) + 0x2478u);   /* Swap's answer: the device's swap count */
     return 1;

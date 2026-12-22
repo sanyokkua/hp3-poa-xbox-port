@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "hppoa_logic.h"
+#define FRAME hppoa_frame_units(0)   /* the game's own frame: two vblanks */
 
 static int fails;
 #define CHECK(c) do { if (!(c)) { fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
@@ -64,32 +65,32 @@ int main(void)
     /* load tick rule: the first tick is no load tick; a tick after a present is none; two ticks in a row are */
     {
         HppoaTickRule r = { 0, 0, 0 };
-        CHECK(!hppoa_load_tick(&r, 0, 0, HPPOA_FRAME_UNITS));
-        CHECK(hppoa_load_tick(&r, 0, 0, HPPOA_FRAME_UNITS));
-        CHECK(!hppoa_load_tick(&r, 1, 0, HPPOA_FRAME_UNITS));
-        CHECK(!hppoa_load_tick(&r, 3, 0, HPPOA_FRAME_UNITS));
-        CHECK(hppoa_load_tick(&r, 3, 0, HPPOA_FRAME_UNITS));
-        CHECK(hppoa_load_tick(&r, 3, 0, HPPOA_FRAME_UNITS));
+        CHECK(!hppoa_load_tick(&r, 0, 0, FRAME));
+        CHECK(hppoa_load_tick(&r, 0, 0, FRAME));
+        CHECK(!hppoa_load_tick(&r, 1, 0, FRAME));
+        CHECK(!hppoa_load_tick(&r, 3, 0, FRAME));
+        CHECK(hppoa_load_tick(&r, 3, 0, FRAME));
+        CHECK(hppoa_load_tick(&r, 3, 0, FRAME));
     }
     /* ... and it counts what wait polls added since the tick before: less than a frame still gets the frame (the lock
      * ends on the tick before + one frame either way), a frame or more already was the frame */
     {
         HppoaTickRule r = { 0, 0, 0 };
         uint64_t t = 100000;
-        CHECK(!hppoa_load_tick(&r, 5, t, HPPOA_FRAME_UNITS));
+        CHECK(!hppoa_load_tick(&r, 5, t, FRAME));
         hppoa_tick_done(&r, t);
-        CHECK(hppoa_load_tick(&r, 5, t + 600, HPPOA_FRAME_UNITS));      /* one 100 Hz poll: still a frame short */
-        hppoa_tick_done(&r, t + HPPOA_FRAME_UNITS);
-        t += HPPOA_FRAME_UNITS;
-        CHECK(hppoa_load_tick(&r, 5, t + HPPOA_FRAME_UNITS - 1, HPPOA_FRAME_UNITS));
-        hppoa_tick_done(&r, t + HPPOA_FRAME_UNITS);
-        t += HPPOA_FRAME_UNITS;
-        CHECK(!hppoa_load_tick(&r, 5, t + HPPOA_FRAME_UNITS, HPPOA_FRAME_UNITS));   /* the polls took the frame */
-        hppoa_tick_done(&r, t + HPPOA_FRAME_UNITS);
-        t += HPPOA_FRAME_UNITS;
-        CHECK(!hppoa_load_tick(&r, 5, t + 9 * 600, HPPOA_FRAME_UNITS));
+        CHECK(hppoa_load_tick(&r, 5, t + 600, FRAME));      /* one 100 Hz poll: still a frame short */
+        hppoa_tick_done(&r, t + FRAME);
+        t += FRAME;
+        CHECK(hppoa_load_tick(&r, 5, t + FRAME - 1, FRAME));
+        hppoa_tick_done(&r, t + FRAME);
+        t += FRAME;
+        CHECK(!hppoa_load_tick(&r, 5, t + FRAME, FRAME));   /* the polls took the frame */
+        hppoa_tick_done(&r, t + FRAME);
+        t += FRAME;
+        CHECK(!hppoa_load_tick(&r, 5, t + 9 * 600, FRAME));
         hppoa_tick_done(&r, t + 9 * 600);
-        CHECK(!hppoa_load_tick(&r, 6, t + 9 * 600, HPPOA_FRAME_UNITS));            /* a present between: none */
+        CHECK(!hppoa_load_tick(&r, 6, t + 9 * 600, FRAME));            /* a present between: none */
     }
 
     /* the rule's effect on the clock: every tick one frame (two vblanks) later gives 33/34 ms steps, never the cap;
@@ -280,6 +281,19 @@ int main(void)
         CHECK(hppoa_state_hash(2166136261u, a, 3) == hppoa_state_hash(2166136261u, b, 3));
         b[1] = 0x00234560u;
         CHECK(hppoa_words_hash(2166136261u, a, 3) != hppoa_words_hash(2166136261u, b, 3));   /* every word counts */
+    }
+
+    /* 60 fps: one vblank a present instead of two, the clock's floor below it; off gives the game's own values back */
+    CHECK(hppoa_fps60_present(0x80000002u, 1) == 0x80000001u && hppoa_fps60_present(0x80000001u, 1) == 0x80000001u);
+    CHECK(hppoa_fps60_present(0x80000001u, 0) == 0x80000002u && hppoa_fps60_present(0x80000002u, 0) == 0x80000002u);
+    CHECK(hppoa_fps60_present(0, 1) == 0 && hppoa_fps60_present(0x80000000u, 1) == 0x80000000u);   /* not the game's: left */
+    CHECK(hppoa_fps60_floor(33, 1) == 16 && hppoa_fps60_floor(16, 0) == 33);
+    CHECK(hppoa_fps60_floor(33, 0) == 33 && hppoa_fps60_floor(16, 1) == 16 && hppoa_fps60_floor(0, 1) == 0);
+    CHECK(hppoa_frame_units(0) == 2 * 1001 && hppoa_frame_units(1) == 1001);
+    {   /* the load tick rule with a frame of one vblank: a wait loop that moved the lock by one was the frame */
+        HppoaTickRule r = { 1, 5, 1000 };
+        CHECK(!hppoa_load_tick(&r, 5, 1000 + 1001, hppoa_frame_units(1)));
+        CHECK(hppoa_load_tick(&r, 5, 1000 + 1001, hppoa_frame_units(0)));
     }
 
     if (fails)

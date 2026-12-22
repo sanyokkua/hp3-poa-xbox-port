@@ -110,18 +110,22 @@ static void test_presents(void)
 {
     HppoaSkip k = {0};
     int n, shown = 0;
-    CHECK(!hppoa_skip_present(&k, 2) && !hppoa_skip_present(&k, 4));        /* not skipping: every present */
+    CHECK(!hppoa_skip_present(&k, 2, 0) && !hppoa_skip_present(&k, 4, 0));        /* not skipping: every present */
     k.on = 1;
     for (n = 0; n < 80; n++) {
-        int out = hppoa_skip_present(&k, 2);
-        CHECK(hppoa_skip_present(&k, 4) == out);                            /* the frame's second Swap goes with it */
+        int out = hppoa_skip_present(&k, 2, 0);
+        CHECK(hppoa_skip_present(&k, 4, 0) == out);                            /* the frame's second Swap goes with it */
         shown += !out;
     }
     CHECK(shown == 80 / HPPOA_SKIP_SHOW_EVERY);
-    CHECK(hppoa_skip_present(&k, 2) == 1);
+    CHECK(hppoa_skip_present(&k, 2, 0) == 1);
     k.on = 0;                                                               /* the end between the two Swaps of a frame */
-    CHECK(hppoa_skip_present(&k, 4) == 1);
-    CHECK(!hppoa_skip_present(&k, 2) && !hppoa_skip_present(&k, 4));
+    CHECK(hppoa_skip_present(&k, 4, 0) == 1);
+    CHECK(!hppoa_skip_present(&k, 2, 0) && !hppoa_skip_present(&k, 4, 0));
+    k = (HppoaSkip){ .on = 1 };                                             /* at 60 fps: as many pictures a game second */
+    for (n = shown = 0; n < 160; n++)
+        shown += !hppoa_skip_present(&k, 2, 1);
+    CHECK(shown == 80 / HPPOA_SKIP_SHOW_EVERY);
 }
 
 int main(void)

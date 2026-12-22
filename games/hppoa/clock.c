@@ -580,18 +580,41 @@ static void align_lock(void);
 static void align_clocks(int first_tick);
 static void audio_align(void);
 
+/* The 60 fps row (HPPOA_FPS60), taken over at a tick of the game clock. steplock.c's own switch sits in its game loop's
+ * clock read, which this game (frames by presents) does not use. Off leaves the game's own values. */
+static void fps60_tick(void)
+{
+    uint32_t word, floor_ms;
+    if (sl_fps60_want < 0) {
+        const char *e = getenv("HPPOA_FPS60");
+        sl_fps60_want = e && *e == '1';
+    }
+    if (sl_fps60 != sl_fps60_want) {
+        if (sl_fps60 == 1 || sl_fps60_want)
+            fprintf(stderr, "[lock] 60 fps %s at game %u ms\n", sl_fps60_want ? "on" : "off", MEM32(CLOCK + 4));
+        sl_fps60 = sl_fps60_want;
+    }
+    word = hppoa_fps60_present(MEM32(PRESENT_WORD), sl_fps60);
+    floor_ms = hppoa_fps60_floor(MEM32(CLOCK + 0x18), sl_fps60);
+    if (word != MEM32(PRESENT_WORD))
+        MEM32(PRESENT_WORD) = word;
+    if (floor_ms != MEM32(CLOCK + 0x18))
+        MEM32(CLOCK + 0x18) = floor_ms;
+}
+
 void hppoa_tick_enter(uint32_t ret)
 {
     static unsigned long load_ticks;
     if (!sl_lock_on() || !hppoa_on_game_thread())
         return;
+    fps60_tick();
     hppoa_skip_tick();
     sync_io("clock tick");
     s_pass++;
     if (lock_trace() && sl_race_steps() >= 0 && sl_race_steps() < 12)
         fprintf(stderr, "[lock] tick %06X at step %ld: lock units %llu since the origin, vblanks %llu, swaps %u\n", ret,
                 sl_race_steps(), (unsigned long long)lock_units(), (unsigned long long)sl_lock_vblanks(), s_swaps);
-    if (hppoa_load_tick(&s_rule, s_swaps, sl_lock_ticks(60000), HPPOA_FRAME_UNITS)) {
+    if (hppoa_load_tick(&s_rule, s_swaps, sl_lock_ticks(60000), hppoa_frame_units(sl_fps60 == 1))) {
         /* a frame with no present: the present word's interval (two vblanks); sl_lock_wait_read sleeps the host as
          * long */
         sl_lock_wait_read();
@@ -762,7 +785,7 @@ static void hppoa_step_fields(FILE *log)
 const StepLockAddrs game_steplock_addrs = {
     .qpc_tick_ret = HPPOA_QPC_TICK_RET, .qpc_start_ret = HPPOA_QPC_START_RET,
     .present_word = PRESENT_WORD,
-    .locked_rate = 30, .swap_frames = 1, .pad_by_poll = 1,
+    .locked_rate = 0 /* 30, or 60 with the row on */, .swap_frames = 1, .pad_by_poll = 1,
     .step_fields = hppoa_step_fields, .seed = hppoa_seed,
 };
 

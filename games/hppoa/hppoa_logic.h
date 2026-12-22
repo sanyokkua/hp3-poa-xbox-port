@@ -253,7 +253,24 @@ static inline void hppoa_tick_done(HppoaTickRule *r, uint64_t now_u)
     r->at_u = now_u;
 }
 
-enum { HPPOA_FRAME_UNITS = 2 * 1001 };   /* a frame: the two NTSC vblanks the device asks a present for, in lock units */
+/* A frame in lock units: the NTSC vblanks a present asks for, two as the game has it, one with the 60 fps row on. */
+static inline uint64_t hppoa_frame_units(int fps60)
+{
+    return fps60 ? 1001 : 2 * 1001;
+}
+
+/* The 60 fps row: D3D's present word (a flag and the vblanks a present waits: 2) and the clock's floor (33 ms) with the
+ * row on or off. Values that are neither the game's nor ours stay. The game steps by time, so each step gets half as
+ * long: the walk and the scenes are not the same steps (docs/PORTING.md). */
+static inline uint32_t hppoa_fps60_present(uint32_t word, int on)
+{
+    return (word & 7u) == (on ? 2u : 1u) ? (word & ~7u) | (on ? 1u : 2u) : word;
+}
+
+static inline uint32_t hppoa_fps60_floor(uint32_t ms, int on)
+{
+    return ms == (on ? 33u : 16u) ? (on ? 16u : 33u) : ms;
+}
 
 /* The 100 Hz counters [0x3836C0] (ticks) and [0x3836C4] (the timed services' clock) under the lock: their values at
  * the take-over plus the lock's 100 Hz count since then, so they never step back. */
@@ -532,12 +549,12 @@ static inline int hppoa_skip_ended(HppoaSkip *k, const HppoaScene *now)
     return 1;
 }
 
-/* D3D Swap (flags) while skipping: 1 = leave it out. One frame in HPPOA_SKIP_SHOW_EVERY is shown; the frame's second
- * Swap (4) goes with its first. */
-static inline int hppoa_skip_present(HppoaSkip *k, uint32_t flags)
+/* D3D Swap (flags) while skipping: 1 = leave it out. One frame in HPPOA_SKIP_SHOW_EVERY is shown (at 60 fps one in
+ * twice as many); the frame's second Swap (4) goes with its first. */
+static inline int hppoa_skip_present(HppoaSkip *k, uint32_t flags, int fps60)
 {
     if (hppoa_swap_is_frame(flags))
-        k->left_out = k->on && ++k->frames % HPPOA_SKIP_SHOW_EVERY != 0;
+        k->left_out = k->on && ++k->frames % (HPPOA_SKIP_SHOW_EVERY << (fps60 != 0)) != 0;
     return k->left_out;
 }
 

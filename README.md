@@ -119,6 +119,7 @@ and, after a change, whether it was applied at once or needs a restart. At the b
 | Input | Vibration | Off, 10-100% (100% default) | at once |
 | | Keyboard as Controller | Without a controller (default), Always, Off | after a restart |
 | Tweaks | Skip Logo Movies | Off (default), On: no EA and Warner Bros. logos at the start | at the next start |
+| | 60 fps | Off (default), On: experimental, changes the game: each step is half as long, movement differs slightly from the Xbox | at once |
 | | Skip Cutscenes | On (default), Off: press **Start** or **Back** in a cutscene to skip it. The few the game lets you skip end at once; the others play to their own end about six times as fast, silent, so whatever the cutscene sets up is set up and the story goes on. The levels' scripted scenes (with the black bars) too | at once |
 | Advanced | Performance Overlay | frames per second and the slowest frame, top left | at once (also **Cmd+Option+F**) |
 | | Logs | opens the logs folder in Finder | |
