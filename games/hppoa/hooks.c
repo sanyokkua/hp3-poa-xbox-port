@@ -345,6 +345,11 @@ void sub_000518D0(void) { hppoa_view_portals(sub_000518D0_gen); }
 /* D3D's kick of the pushbuffer (thiscall on the device, no arguments); its wait for a fence is with the XDK's hooks above. */
 extern void sub_0026C360_gen(void);
 void sub_0026C360(void) { hppoa_view_wait(sub_0026C360_gen); }
+/* D3D's allocate and free (stdcall, ret 8): the kernel gives the guest lock away */
+extern void sub_00011030_gen(void);
+void sub_00011030(void) { hppoa_view_wait(sub_00011030_gen); }
+extern void sub_00011050_gen(void);
+void sub_00011050(void) { hppoa_view_wait(sub_00011050_gen); }
 
 /* The refracting particles (thiscall on the renderer) and D3D DrawVerticesUP (stdcall: type, count, vertices, stride). */
 extern void sub_00030B40_gen(void);

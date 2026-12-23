@@ -286,6 +286,8 @@ static struct {
     uint8_t keep[HPPOA_BONES][HPPOA_BONE_BYTES], ours[HPPOA_BONES][HPPOA_BONE_BYTES], buffer[POSE_BUFFER_BYTES];
 } s_pose;
 
+static _Thread_local int t_posing;           /* s_pose is this thread's */
+
 static struct { uint32_t at, n; uint8_t was[0x300]; } s_part[1024];   /* HPPOA_POSE_CHECK */
 static unsigned s_parts;
 
@@ -380,7 +382,7 @@ void xbox_gil_isr_end(void);
 
 /* The pose of this moment for an object only the wide view sees; 0: it cannot be put back, so it is not drawn. While the
  * bones hold values the game did not write no other guest thread runs: none is let in at a function's entry until
- * side_pose_end, and for D3D's waits hppoa_view_wait takes the values out. */
+ * side_pose_end, and for the kernel calls in a draw that give the guest lock away hppoa_view_wait takes the values out. */
 static int side_pose(uint32_t obj)
 {
     uint32_t list = MEM32(obj + 0xC0), sp = esp, frame = g_ebp, seh = g_seh_ebp;
@@ -403,6 +405,7 @@ static int side_pose(uint32_t obj)
     s_pose.obj = obj;
     s_pose.list = list;
     s_pose.table = MEM32(list);
+    t_posing = 1;
     xbox_gil_isr_begin();
     hppoa_bones_copy(s_pose.keep, s_pose.bone, s_pose.n, 0, guest_at);
     memcpy(s_pose.buffer, guest_at(POSE_BUFFER), sizeof s_pose.buffer);
@@ -424,22 +427,38 @@ static int side_pose(uint32_t obj)
     return 1;
 }
 
-static void side_pose_end(uint32_t obj)
+static void pose_over(void)
 {
-    if (!s_pose.n || s_pose.obj != obj)
-        return;
-    hppoa_bones_copy(s_pose.keep, s_pose.bone, s_pose.n, 1, guest_at);
-    if (pose_check())
-        check_end("after", obj, 0);
     s_pose.n = 0;
+    t_posing = 0;
     xbox_gil_isr_end();
 }
 
-/* D3D's kick of the pushbuffer and its wait for a fence: they spin or sleep until the GPU is done, and other guest threads
- * run meanwhile. */
+static int pose_still_owned(void)
+{
+    if (hppoa_bones_same_table(s_pose.obj, s_pose.list, s_pose.table, s_pose.bone, s_pose.n, guest_at) &&
+        hppoa_bones_own(s_pose.obj, s_pose.bone, s_pose.n, guest_at))
+        return 1;
+    log_foreign(s_pose.obj, 0, s_pose.n);
+    return 0;
+}
+
+static void side_pose_end(uint32_t obj)
+{
+    if (!t_posing || s_pose.obj != obj)
+        return;
+    if (pose_still_owned())
+        hppoa_bones_copy(s_pose.keep, s_pose.bone, s_pose.n, 1, guest_at);
+    if (pose_check())
+        check_end("after", obj, 0);
+    pose_over();
+}
+
+/* D3D's kick of the pushbuffer and its wait for a fence spin or sleep until the GPU is done; its allocator (0x11030, 0x11050)
+ * calls the kernel. Other guest threads run meanwhile. */
 void hppoa_view_wait(void (*gen)(void))
 {
-    if (!s_pose.n || s_pose.out) {           /* out: a wait within a wait, or another thread's */
+    if (!t_posing || s_pose.out) {           /* another thread's pose, or a wait within a wait */
         gen();
         return;
     }
@@ -447,12 +466,10 @@ void hppoa_view_wait(void (*gen)(void))
     s_pose.out = 1;
     gen();
     s_pose.out = 0;
-    if (!hppoa_bones_same_table(s_pose.obj, s_pose.list, s_pose.table, s_pose.bone, s_pose.n, guest_at) ||
-        !hppoa_bones_in(s_pose.ours, s_pose.keep, s_pose.obj, s_pose.bone, s_pose.n, guest_at)) {
-        log_foreign(s_pose.obj, 0, s_pose.n);
-        s_pose.n = 0;
-        xbox_gil_isr_end();
-    }
+    if (pose_still_owned())
+        hppoa_bones_in(s_pose.ours, s_pose.keep, s_pose.obj, s_pose.bone, s_pose.n, guest_at);
+    else
+        pose_over();
 }
 
 /* HPPOA_POSE_CHECK, an object the game sees and has just posed: the pose made here must be the same, bone for bone, so
@@ -499,7 +516,7 @@ static void check_same_pose(uint32_t obj)
 
 void hppoa_view_object(void (*gen)(void))
 {
-    uint32_t obj = ecx, flags = MEM32(obj + 0xB8), result = MEM32(obj + 0x11C), pose = MEM32(obj + 0x0C);
+    uint32_t obj = ecx, flags = MEM32(obj + 0xB8), result = MEM32(obj + 0x11C), pose = MEM32(obj + 0x0C), list = MEM32(obj + 0xC0);
     HppoaPatches p = { 0 };
     float s;
 
@@ -524,6 +541,8 @@ void hppoa_view_object(void (*gen)(void))
     ecx = obj;
     gen();
     side_pose_end(obj);
+    if (MEM32(obj + 0xC0) != list)
+        return;                              /* freed during a wait: not this object any more */
     /* "seen" goes, and bit 2, which only a draw takes away, is as the 4:3 view leaves it */
     MEM32(obj + 0xB8) = (MEM32(obj + 0xB8) & ~0x200002u) | (flags & 2u);
     MEM32(obj + 0x11C) = result;
