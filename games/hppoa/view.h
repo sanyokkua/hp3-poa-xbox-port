@@ -19,6 +19,7 @@ void hppoa_view_object(void (*gen)(void));       /* 0x2C950 */
 void hppoa_view_portals(void (*gen)(void));      /* 0x518D0 */
 void hppoa_view_refraction(void (*gen)(void));   /* 0x30B40 */
 void hppoa_view_vertices(void (*gen)(void));     /* 0x2694D0 */
+void hppoa_view_wait(void (*gen)(void));         /* 0x26C360, 0x26C540 */
 void hppoa_view_frame(void);                     /* each Swap: the frame's factor; HPPOA_VIEW_LOG's counts */
 void hppoa_view_motion(uint32_t flags);          /* before each Swap: HPPOA_MOTION_LOG */
 void hppoa_view_tick(uint32_t ret);              /* after the clock's tick 0x1A7450: HPPOA_VIEW_SNAP */

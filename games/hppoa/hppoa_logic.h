@@ -580,6 +580,58 @@ static inline int hppoa_bones_copy(uint8_t (*keep)[HPPOA_BONE_BYTES], const uint
     return 1;
 }
 
+/* 1 while every one of the n bones is still this object's: a bone holds its object at +0x64 and its place in the table in
+ * the high half of +0x54. Memory that was freed and is something else's now fails, and is neither read past that nor written. */
+static inline int hppoa_bones_own(uint32_t obj, const uint32_t *bone, uint32_t n, void *(*at)(uint32_t))
+{
+    if (!n || n > HPPOA_BONES)
+        return 0;
+    for (uint32_t i = 0; i < n; i++) {
+        uint32_t place, owner;
+        if (bone[i] < 0x80000000u || bone[i] > 0x84000000u - 0x68u || (bone[i] & 3u))
+            return 0;
+        memcpy(&place, at(bone[i] + 0x54u), 4);
+        memcpy(&owner, at(bone[i] + 0x64u), 4);
+        if (owner != obj || place >> 16 != i)
+            return 0;
+    }
+    return 1;
+}
+
+/* Around a wait in which other guest threads run: out keeps the picture's values in ours and puts the game's back; in takes
+ * the game's values anew and puts the picture's there again. in = 0 and nothing written: the bones are not obj's any more. */
+static inline void hppoa_bones_out(uint8_t (*ours)[HPPOA_BONE_BYTES], uint8_t (*keep)[HPPOA_BONE_BYTES], const uint32_t *bone,
+                                   uint32_t n, void *(*at)(uint32_t))
+{
+    hppoa_bones_copy(ours, bone, n, 0, at);
+    hppoa_bones_copy(keep, bone, n, 1, at);
+}
+
+static inline int hppoa_bones_in(uint8_t (*ours)[HPPOA_BONE_BYTES], uint8_t (*keep)[HPPOA_BONE_BYTES], uint32_t obj,
+                                 const uint32_t *bone, uint32_t n, void *(*at)(uint32_t))
+{
+    if (!hppoa_bones_own(obj, bone, n, at))
+        return 0;
+    hppoa_bones_copy(keep, bone, n, 0, at);
+    return hppoa_bones_copy(ours, bone, n, 1, at);
+}
+
+/* 1 while obj still has the same table (list -> table -> bones): after a wait its old bones can look like its own although
+ * another table took their place. list is read only when the object still names it. */
+static inline int hppoa_bones_same_table(uint32_t obj, uint32_t list, uint32_t table, const uint32_t *bone, uint32_t n,
+                                         void *(*at)(uint32_t))
+{
+    uint32_t now;
+    uint16_t count;
+
+    memcpy(&now, at(obj + 0xC0u), 4);
+    if (now != list)
+        return 0;
+    memcpy(&now, at(list), 4);
+    memcpy(&count, at(list + 4u), 2);
+    return now == table && count == n && !memcmp(at(table), bone, n * 4);
+}
+
 /* 1 for 2D that covers the whole width and has no texture (bars, fades, dimmers, the stage's masks): it stays full. */
 static inline int hppoa_view_full_width(float x0, float x1, int textured)
 {

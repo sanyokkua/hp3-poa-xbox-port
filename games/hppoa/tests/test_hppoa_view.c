@@ -189,8 +189,107 @@ static void test_bones(void)
     CHECK(!memcmp(before, s_ram, sizeof before));
 }
 
+static unsigned s_reads;
+static void *counted_at(uint32_t a) { s_reads++; return s_ram + (a - 0x80000000u); }
+static void set32(uint32_t a, uint32_t v) { memcpy(s_ram + (a - 0x80000000u), &v, 4); }
+
+/* a bone table is used only while every bone in it still names this object and its own place in the table: memory that
+ * was freed and taken by something else is neither posed nor put back */
+static void test_stale_bones(void)
+{
+    const uint32_t obj = 0x80000F00u, other = 0x80000E00u;
+    uint32_t bone[3] = { 0x80000100u, 0x800001C0u, 0x80000400u };
+    unsigned i;
+
+    memset(s_ram, 0, sizeof s_ram);
+    for (i = 0; i < 3; i++) {
+        set32(bone[i] + 0x54, i << 16 | 4u);
+        set32(bone[i] + 0x64, obj);
+    }
+    CHECK(hppoa_bones_own(obj, bone, 3, counted_at));
+    set32(bone[1] + 0x64, other);                   /* another object's bone now */
+    CHECK(!hppoa_bones_own(obj, bone, 3, counted_at));
+    set32(bone[1] + 0x64, obj);
+    set32(bone[1] + 0x54, 2u << 16);                /* this object's, but another place */
+    CHECK(!hppoa_bones_own(obj, bone, 3, counted_at));
+    set32(bone[1] + 0x54, 1u << 16);
+    CHECK(hppoa_bones_own(obj, bone, 3, counted_at));
+    s_reads = 0;                                    /* no address outside the heap's memory is even read */
+    bone[0] = 0xBF363184u; CHECK(!hppoa_bones_own(obj, bone, 3, counted_at));
+    bone[0] = 0;           CHECK(!hppoa_bones_own(obj, bone, 3, counted_at));
+    bone[0] = 0x83FFFFA0u; CHECK(!hppoa_bones_own(obj, bone, 3, counted_at));
+    bone[0] = 0x80000101u; CHECK(!hppoa_bones_own(obj, bone, 3, counted_at));
+    CHECK(s_reads == 0);
+    CHECK(!hppoa_bones_own(obj, bone, 0, counted_at));
+    CHECK(!hppoa_bones_own(obj, bone, HPPOA_BONES + 1, counted_at));
+}
+
+/* D3D waits in the middle of a draw and other guest threads run: they find the game's own values, what they write stays,
+ * and the pose comes back only into bones that are still the object's */
+static void test_bones_wait(void)
+{
+    static uint8_t keep[HPPOA_BONES][HPPOA_BONE_BYTES], ours[HPPOA_BONES][HPPOA_BONE_BYTES], game[sizeof s_ram], posed[sizeof s_ram];
+    const uint32_t obj = 0x80000F00u, bone[2] = { 0x80000100u, 0x800001C0u };
+    unsigned i;
+
+    for (i = 0; i < sizeof s_ram; i++)
+        s_ram[i] = (uint8_t)(i * 5 + 1);
+    for (i = 0; i < 2; i++) {
+        set32(bone[i] + 0x54, i << 16);
+        set32(bone[i] + 0x64, obj);
+    }
+    memcpy(game, s_ram, sizeof game);
+    CHECK(hppoa_bones_copy(keep, bone, 2, 0, counted_at));
+    for (i = 0; i < 2; i++)
+        memset(s_ram + (bone[i] & 0xFFFu) + 0x10, 0xEE, 0x40);
+    memcpy(posed, s_ram, sizeof posed);
+
+    hppoa_bones_out(ours, keep, bone, 2, counted_at);
+    CHECK(!memcmp(game, s_ram, sizeof game));
+    s_ram[0x118] ^= 0xFF;                           /* another thread writes a bone during the wait */
+    game[0x118] ^= 0xFF;
+    CHECK(hppoa_bones_in(ours, keep, obj, bone, 2, counted_at));
+    CHECK(!memcmp(posed, s_ram, sizeof posed));
+    CHECK(hppoa_bones_copy(keep, bone, 2, 1, counted_at));
+    CHECK(!memcmp(game, s_ram, sizeof game));
+
+    hppoa_bones_out(ours, keep, bone, 2, counted_at);
+    set32(bone[1] + 0x64, 0x12345678u);             /* freed and reused during the wait: nothing is written */
+    memcpy(game, s_ram, sizeof game);
+    CHECK(!hppoa_bones_in(ours, keep, obj, bone, 2, counted_at));
+    CHECK(!memcmp(game, s_ram, sizeof game));
+}
+
+/* An object that got a new table during the wait: its old bones can still look like its own, so the table is compared too. */
+static void test_new_table(void)
+{
+    const uint32_t obj = 0x80000F00u, list = 0x80000400u, table = 0x80000410u, bone[2] = { 0x80000100u, 0x800001C0u };
+
+    memset(s_ram, 0, sizeof s_ram);
+    set32(obj + 0xC0, list);
+    set32(list, table);
+    set32(list + 4, 2);
+    set32(table, bone[0]);
+    set32(table + 4, bone[1]);
+    CHECK(hppoa_bones_same_table(obj, list, table, bone, 2, counted_at));
+    set32(table + 4, 0x80000280u);                  /* another bone in the table */
+    CHECK(!hppoa_bones_same_table(obj, list, table, bone, 2, counted_at));
+    set32(table + 4, bone[1]);
+    set32(list + 4, 3);                             /* another number of bones */
+    CHECK(!hppoa_bones_same_table(obj, list, table, bone, 2, counted_at));
+    set32(list + 4, 2);
+    set32(list, 0x80000500u);                       /* the table moved */
+    CHECK(!hppoa_bones_same_table(obj, list, table, bone, 2, counted_at));
+    set32(list, table);
+    set32(obj + 0xC0, 0);                           /* the object gave it up */
+    CHECK(!hppoa_bones_same_table(obj, list, table, bone, 2, counted_at));
+}
+
 int main(void)
 {
+    test_new_table();
+    test_bones_wait();
+    test_stale_bones();
     test_wide();
     test_projection();
     test_place();

@@ -281,8 +281,9 @@ static void *guest_at(uint32_t a) { return (void *)XBOX_PTR(a); }
 #define POSE_BUFFER_BYTES 0x41D8u   /* up to 0x37E204: behind the buffer, words of the tracks' decoders */
 
 static struct {
-    uint32_t bone[HPPOA_BONES], n;
-    uint8_t keep[HPPOA_BONES][HPPOA_BONE_BYTES], buffer[POSE_BUFFER_BYTES];
+    uint32_t obj, list, table, bone[HPPOA_BONES], n;
+    int out;                                 /* the game's own values are back while D3D waits */
+    uint8_t keep[HPPOA_BONES][HPPOA_BONE_BYTES], ours[HPPOA_BONES][HPPOA_BONE_BYTES], buffer[POSE_BUFFER_BYTES];
 } s_pose;
 
 static struct { uint32_t at, n; uint8_t was[0x300]; } s_part[1024];   /* HPPOA_POSE_CHECK */
@@ -367,17 +368,42 @@ static int pose_check(void)
     return on < 0 ? (on = getenv("HPPOA_POSE_CHECK") != NULL) : on;
 }
 
-/* The pose of this moment for an object only the wide view sees; 0: it cannot be put back, so it is not drawn. */
+static void log_foreign(uint32_t obj, uint32_t list, uint32_t n)
+{
+    static unsigned lines;
+    if (lines++ < 20)
+        fprintf(stderr, "[view] object %08X: table %08X of %u bones is not its own; not drawn at the side\n", obj, list, n);
+}
+
+void xbox_gil_isr_begin(void);              /* kernel.h: no other guest thread at a function's entry until end */
+void xbox_gil_isr_end(void);
+
+/* The pose of this moment for an object only the wide view sees; 0: it cannot be put back, so it is not drawn. While the
+ * bones hold values the game did not write no other guest thread runs: none is let in at a function's entry until
+ * side_pose_end, and for D3D's waits hppoa_view_wait takes the values out. */
 static int side_pose(uint32_t obj)
 {
     uint32_t list = MEM32(obj + 0xC0), sp = esp, frame = g_ebp, seh = g_seh_ebp;
 
+    if (s_pose.n)
+        return 0;                            /* another thread's pose waits for the GPU (hppoa_view_wait) */
     s_pose.n = list ? MEM16(list + 4) : 0;
     if (!s_pose.n)
         return 1;                            /* no bones: nothing to pose */
     if (s_pose.n > HPPOA_BONES)
         return s_pose.n = 0;
-    memcpy(s_pose.bone, guest_at(MEM32(list)), s_pose.n * 4);
+    if (MEM32(list) >= 0x80000000u && MEM32(list) <= 0x84000000u - s_pose.n * 4)
+        memcpy(s_pose.bone, guest_at(MEM32(list)), s_pose.n * 4);
+    else
+        s_pose.bone[0] = 0;                  /* no table: fails the test below */
+    if (!hppoa_bones_own(obj, s_pose.bone, s_pose.n, guest_at)) {
+        log_foreign(obj, list, s_pose.n);
+        return s_pose.n = 0;
+    }
+    s_pose.obj = obj;
+    s_pose.list = list;
+    s_pose.table = MEM32(list);
+    xbox_gil_isr_begin();
     hppoa_bones_copy(s_pose.keep, s_pose.bone, s_pose.n, 0, guest_at);
     memcpy(s_pose.buffer, guest_at(POSE_BUFFER), sizeof s_pose.buffer);
     if (pose_check())
@@ -391,6 +417,7 @@ static int side_pose(uint32_t obj)
         esp = sp;
         g_ebp = frame;
         g_seh_ebp = seh;
+        memcpy(guest_at(POSE_BUFFER), s_pose.buffer, sizeof s_pose.buffer);
     }
     if (pose_check())
         check_end("pose", obj, 1);
@@ -399,13 +426,33 @@ static int side_pose(uint32_t obj)
 
 static void side_pose_end(uint32_t obj)
 {
-    if (!s_pose.n)
+    if (!s_pose.n || s_pose.obj != obj)
         return;
     hppoa_bones_copy(s_pose.keep, s_pose.bone, s_pose.n, 1, guest_at);
-    memcpy(guest_at(POSE_BUFFER), s_pose.buffer, sizeof s_pose.buffer);
     if (pose_check())
         check_end("after", obj, 0);
     s_pose.n = 0;
+    xbox_gil_isr_end();
+}
+
+/* D3D's kick of the pushbuffer and its wait for a fence: they spin or sleep until the GPU is done, and other guest threads
+ * run meanwhile. */
+void hppoa_view_wait(void (*gen)(void))
+{
+    if (!s_pose.n || s_pose.out) {           /* out: a wait within a wait, or another thread's */
+        gen();
+        return;
+    }
+    hppoa_bones_out(s_pose.ours, s_pose.keep, s_pose.bone, s_pose.n, guest_at);
+    s_pose.out = 1;
+    gen();
+    s_pose.out = 0;
+    if (!hppoa_bones_same_table(s_pose.obj, s_pose.list, s_pose.table, s_pose.bone, s_pose.n, guest_at) ||
+        !hppoa_bones_in(s_pose.ours, s_pose.keep, s_pose.obj, s_pose.bone, s_pose.n, guest_at)) {
+        log_foreign(s_pose.obj, 0, s_pose.n);
+        s_pose.n = 0;
+        xbox_gil_isr_end();
+    }
 }
 
 /* HPPOA_POSE_CHECK, an object the game sees and has just posed: the pose made here must be the same, bone for bone, so

@@ -41,7 +41,8 @@ static const XdkAddrs k_xdk = {
 /* The C runtime's memmove (memcpy is the same code), linked twice: both copies jump through a register jump table. */
 void sub_0013E2F0(void) { xdk_memmove_cdecl(); }
 void sub_0013FF20(void) { xdk_memmove_cdecl(); }
-void sub_0026C540(void) { xdk_d3d_fence(&k_xdk, sub_0026C540_gen); }
+static void d3d_fence(void) { xdk_d3d_fence(&k_xdk, sub_0026C540_gen); }
+void sub_0026C540(void) { hppoa_view_wait(d3d_fence); }
 void sub_0026DF00(void) { xdk_d3d_vblank(sub_0026DF00_gen); }
 void sub_0026E470(void) { xdk_d3d_pgraph(sub_0026E470_gen); }
 void sub_0026D29D(void) { xdk_d3d_dac_palette(sub_0026D29D_gen); }
@@ -339,6 +340,10 @@ extern void sub_0002C950_gen(void);
 void sub_0002C950(void) { hppoa_view_object(sub_0002C950_gen); }
 extern void sub_000518D0_gen(void);
 void sub_000518D0(void) { hppoa_view_portals(sub_000518D0_gen); }
+
+/* D3D's kick of the pushbuffer (thiscall on the device, no arguments); its wait for a fence is with the XDK's hooks above. */
+extern void sub_0026C360_gen(void);
+void sub_0026C360(void) { hppoa_view_wait(sub_0026C360_gen); }
 
 /* The refracting particles (thiscall on the renderer) and D3D DrawVerticesUP (stdcall: type, count, vertices, stride). */
 extern void sub_00030B40_gen(void);
