@@ -46,7 +46,8 @@ the game's own XAPI code over the runtime's USB pad model.
 - **Head turn.** The game turns a character's head bone (0x212610, bone 18) after the pose, only for characters the 4:3 view
   saw. It is left out at the sides, because the same call advances the character's own angles. Two bones under the head (probably
   the eyes) differ too; what moves them was not found. So a head can turn a little as a person comes into the 4:3 view.
-- **Evidence.** Screen against 4:3 on the owner's seeded recording: step logs equal over about 11,350 steps; 16:9 equal over
+- **Evidence.** Screen against 4:3 on the owner's seeded recording, last build: game time, steps, positions and random numbers
+  equal over 11,346 steps. One hashed word of the player object differs in one scene, but it also differs between two 4:3 runs; 16:9 equal over
   11,351 steps on an earlier build. With a turning camera: up to 459 side objects a picture, 20,000 checks, 0 unexpected writes
   (`HPPOA_POSE_CHECK=1`). Doors, chests, urns, torches, pixies, beans and the Monster Book were seen at the sides. Not seen: the
   owl, Peeves, a Carpe Retractum target. A figure in the train that the check reports as different is one the game itself
@@ -65,6 +66,18 @@ the game's own XAPI code over the runtime's USB pad model.
 - **Fix.** When the clock is about to see its time gone back, the lock goes on to the first vblank a frame after the tick
   before (`hppoa_tick_target`). No other tick is touched.
 - **Evidence.** Unit test with 0 to 12 polls at both rates: the false step appears without the fix and never with it.
+  The same 60 fps input on both builds: a false step at step 2 before, none after. At 30 fps all 11,346 steps of the seeded
+  recording are as before.
+
+### Audit before 0.2.0
+
+- Two independent reviews of the game's own files. Fixed: Start or Back pressed just before a scene skipped it; a settings menu
+  closed at once could still pause the game; the false step above; Resolution Scale named 4:3 sizes at 16:9; two key texts were
+  cut in a small window; upgrade paths spelled in another way.
+- The seeded recording at Screen with AddressSanitizer and UndefinedBehaviorSanitizer (the hand-written code, not the
+  translated game code): no memory error; the undefined-behaviour reports are shifts into the sign bit and one offset taken from
+  a null pointer, all in shared code and harmless. `leaks` on a running game: none. 84,000 pose checks: no unexpected write.
+- Open: a few words of a side object that, as far as found, only its drawing uses are not put back after it is drawn.
 
 ### Menu and loading bars at full width (`view.c`)
 
