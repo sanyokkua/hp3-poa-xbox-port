@@ -62,8 +62,8 @@ the game's own XAPI code over the runtime's USB pad model.
 - **Cause.** While the game waits for a load, the lock's time moves on by 10 ms a poll, past the next vblanks. The presents
   after it then add nothing or a part of a vblank. The clock's least step (16 or 33 ms) runs ahead of the lock, the next
   difference is below zero, and the unsigned compare makes it the 100 ms cap.
-- **Fix.** After a present that added only a part of a vblank, the lock goes on to the next whole vblank a frame later
-  (`hppoa_tick_target`). Presents on the vblank grid are not touched.
+- **Fix.** When the clock is about to see its time gone back, the lock goes on to the first vblank a frame after the tick
+  before (`hppoa_tick_target`). No other tick is touched.
 - **Evidence.** Unit test with 0 to 12 polls at both rates: the false step appears without the fix and never with it.
 
 ### Menu and loading bars at full width (`view.c`)

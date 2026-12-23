@@ -100,7 +100,7 @@ int main(void)
         uint64_t frame = 1001u * rate, polls;
         for (polls = 0; polls <= 12; polls++) {
             uint64_t v = 60, floor_u = 0, before, now = v * 1001, to, ahead = 0;
-            uint32_t clock = 0, base = (uint32_t)(now / 60);
+            uint32_t clock = 0, base = (uint32_t)(now / 60), longest = 0;
             int k;
             for (k = 0; k < (int)polls; k++)
                 CHECK(sl_advance(&v, &floor_u, now = (now / 600 + 1) * 600));
@@ -109,7 +109,7 @@ int main(void)
                 uint32_t t, d;
                 v += rate;
                 now = sl_units_now(v, floor_u);
-                if ((to = hppoa_tick_target(before, now, frame)) != 0) {
+                if ((to = hppoa_tick_target(before, now, frame, (int32_t)((uint32_t)(now / 60) - base - clock))) != 0) {
                     CHECK(to % 1001 == 0 && to - before >= frame && to - before < frame + 1001);
                     CHECK(sl_advance(&v, &floor_u, to));
                     v = to / 1001 > v ? to / 1001 : v;
@@ -123,12 +123,13 @@ int main(void)
                 if (d < (rate == 2 ? 33u : 16u))
                     d = rate == 2 ? 33 : 16;
                 CHECK(d <= 100 || k == 0);
+                longest = k && d > longest ? d : longest;   /* the first holds the polls themselves */
                 clock += d > 100 ? 100 : d;
                 if (d > 100)
                     base = (uint32_t)(now / 60) - clock;
-                CHECK(d < 70 || k == 0);
             }
             CHECK(ahead <= 1);
+            CHECK(longest <= (rate == 2 ? 50u : 34u));
         }
     }
 

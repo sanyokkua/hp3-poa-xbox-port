@@ -596,10 +596,21 @@ static void fps60_tick(void)
         MEM32(CLOCK + 0x18) = floor_ms;
 }
 
+/* What the game's clock adds at a tick now, ms (0x1A7450: the counter since its base, less its origin and its game time),
+ * before the least step and the cap; 0 with a fixed step (the counter is not asked) or before the clock runs. */
+static int32_t clock_lag(void)
+{
+    uint64_t v, base = (uint64_t)MEM32(0x0038BA94u) << 32 | MEM32(0x0038BA90u);
+    uint32_t tpm = MEM32(CLOCK + 0xC);
+    if (MEM32(CLOCK + 0x14) || !tpm || !base || !hppoa_qpc(HPPOA_QPC_TICK_RET, &v) || v <= base)
+        return 0;
+    return (int32_t)((uint32_t)((v - base) / tpm) - MEM32(CLOCK + 0x10) - MEM32(CLOCK + 4));
+}
+
 void hppoa_tick_enter(uint32_t ret)
 {
     static unsigned long load_ticks, short_ticks;
-    uint64_t to, before = s_rule.at_u;
+    uint64_t to, now, before = s_rule.at_u;
     int seen = s_rule.seen;
     if (!sl_lock_on() || !hppoa_on_game_thread())
         return;
@@ -619,7 +630,9 @@ void hppoa_tick_enter(uint32_t ret)
             fprintf(stderr, "[lock] load tick %lu (no present since the last tick, game %u ms): one frame\n",
                     load_ticks, MEM32(CLOCK + 4));
     }
-    if (seen && (to = hppoa_tick_target(before, sl_lock_ticks(60000), hppoa_frame_units(sl_fps60 == 1))) != 0) {
+    now = sl_lock_ticks(60000);
+    if (seen && now - before < hppoa_frame_units(sl_fps60 == 1) &&
+        (to = hppoa_tick_target(before, now, hppoa_frame_units(sl_fps60 == 1), clock_lag())) != 0) {
         sl_lock_advance_to_tick(60000, to);
         if (to / 1001u > sl_lock_vblanks())   /* the jump leaves the count one short: the next present would add nothing */
             sl_lock_add_vblanks(to / 1001u - sl_lock_vblanks());

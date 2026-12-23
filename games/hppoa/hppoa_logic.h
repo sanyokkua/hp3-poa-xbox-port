@@ -272,14 +272,13 @@ static inline void hppoa_tick_done(HppoaTickRule *r, uint64_t now_u)
     r->at_u = now_u;
 }
 
-/* A tick after a present that added only a part of a vblank: wait polls had moved the lock past the vblank that present
- * stands for (steplock_logic.h's floor). The clock's least step has run ahead of the lock by more than that part then, so
- * the tick would see a time gone back: one false step of 100 ms (its cap). The lock goes on to the first vblank a whole
- * frame after the tick before instead. Whole vblanks (0 too) never run it back and stay. 0: nothing to add. */
-static inline uint64_t hppoa_tick_target(uint64_t before_u, uint64_t now_u, uint64_t frame_u)
+/* A tick whose time has gone back (lag_ms, what the game's clock is about to add, is below 0): wait polls had moved the
+ * lock past the vblank its present stands for (steplock_logic.h's floor), the present added nothing or a part, and the
+ * clock's least step has run ahead meanwhile. The unsigned compare would make it one false step of 100 ms (its cap). The
+ * lock goes on to the first vblank a whole frame after the tick before instead. 0: nothing to add. */
+static inline uint64_t hppoa_tick_target(uint64_t before_u, uint64_t now_u, uint64_t frame_u, int32_t lag_ms)
 {
-    uint64_t d = now_u - before_u;
-    return d < frame_u && d % 1001u ? (before_u + frame_u + 1000u) / 1001u * 1001u : 0;
+    return lag_ms < 0 && now_u - before_u < frame_u ? (before_u + frame_u + 1000u) / 1001u * 1001u : 0;
 }
 
 /* A frame in lock units: the NTSC vblanks a present asks for, two as the game has it, one with the 60 fps row on. */
