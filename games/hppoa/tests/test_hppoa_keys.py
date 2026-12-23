@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 sanyokkua and contributors
 """The Controls table of games/hppoa/options.cpp: no default key on two buttons (Enter on A and Start would act and
-open the pause menu at once), and every text fits the panel's column (129 of 960 points in a small window, about 17 letters). The arrows are the D-pad and the left stick."""
+open the pause menu at once), and every text fits the panel's column (129 of 960 points in a small window, about 17
+letters). The arrows are the D-pad and the left stick."""
 import re
 import unittest
 from pathlib import Path
