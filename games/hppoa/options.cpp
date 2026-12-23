@@ -130,7 +130,7 @@ static OverlayRow g_rows[] = {
 };
 
 // Read every frame (a dynamic row that is always visible): each step's size in its choice, and the chosen step's size
-// and tier and the best step for the display the window is on in "What you will see". The picture is 4:3 for now.
+// and tier and the best step for the display the window is on in "What you will see". Sizes are the 4:3 picture's.
 static int scale_row_update(void) {
   static std::string labels[MAX_SCALE], see;
   int dw = 0, dh = 0, square = nv2a_vk_square != 0;
@@ -191,7 +191,7 @@ bool settings_save();
 extern "C" {
 void game_settings_flush(void) { ov::settings_save(); }
 
-// Resolution Scale starts at the best step for the display the game opens on (no cap measured yet), when the player
+// Resolution Scale starts at the best step for the display the game opens on (GAME_SCALE_SMOOTH_MAX at most), when the player
 // has saved no choice. An unknown display keeps 2x. Reset all goes back to this step too.
 const OverlayRow *overlay_game_rows(int *count) {
   int dw = 0, dh = 0;

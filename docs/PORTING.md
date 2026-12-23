@@ -1,13 +1,137 @@
 # How the port was made
 
-A log of the steps, the decisions and what went wrong. This port starts from the tree of the Harry Potter and the Chamber of Secrets
-port ([hpcos-xbox-port](https://github.com/sanyokkua/hpcos-xbox-port) at `8342d21`, v0.1.0 plus later commits), which is itself the
-Sorcerer's Stone port's tree ([hp1-xbox-port](https://github.com/sanyokkua/hp1-xbox-port)) on the NFS Underground 2 port's engine
-([nfsu2-xbox-port](https://github.com/sanyokkua/nfsu2-xbox-port)). Only the platform stack (Xbox kernel, D3D8, NV2A, DSOUND) is
-shared with those games. Per the HP3-Recompiled notes, this game is **EA UK's engine** (the same family as the PS2 Chamber of
-Secrets), not Eurocom's (CoS) and not Warthog's (HP1).
+Two parts. **0.2.0** (not released) comes first: it is the code as it is now. **0.1.x** after it is the history of the first
+versions; 0.2.0 replaced their engine, overlay, installer and hooks. File names, switches, functions and `build/t/...` paths in
+the history are those of 0.1.x, and many no longer exist (`engine/src/recomp_manual.c`, `engine/src/overlay/`,
+`engine/config/seed_functions.json`, `docs/upstream-patches/`, `docs/hp-poa-hooks.md`, the bash installer, the direct XInput
+block, the 0.1.x clock).
 
-Status: **0.1.1 (2026-11-26)**: 0.1.0 plus two renderer fixes (movie frames, full-screen layout); **0.1.0 (2026-11-25), the first release.** Plays from the logos through the train into Hogwarts (dormitory, sixth floor, library, Defence Against the Dark Arts, the Marauder's Map challenge) at 30 and 60 fps with sound, saves and loads; the owner's play test 4 found no issues. Release checks: section 4.
+Only the platform stack is shared with the sibling ports. This game is **EA UK's engine** ("Tb"), not Eurocom's (Chamber of
+Secrets) and not Warthog's (Sorcerer's Stone).
+
+## 0.2.0
+
+### Base
+
+The tree of [hp1-xbox-port](https://github.com/sanyokkua/hp1-xbox-port) (engine, overlay, installer, mac, tools, tests,
+`games/common`) was copied in, and the 0.1.x engine and installer were removed. The game's own code is `games/hppoa/`. The XDK is
+5849; each XDK library function hooked was compared instruction by instruction with two other 5849 titles (`hooks.c`). Input is
+the game's own XAPI code over the runtime's USB pad model.
+
+### Step lock and seeding (`clock.c`, `engine/src/common/steplock.c`)
+
+- **Cause.** The game ticks by real time, at least 33 ms a step. A level load spins without showing pictures, so the game clock
+  ran 80 to 150 s ahead in about a second. Timers and other threads followed the host, so no two runs were the same.
+- **Fix.** The clock's performance counter moves two NTSC vblanks at each picture the game thread presents. A tick with no
+  picture since the last one gets one frame of its own. The 100 Hz counters and the sound layer's GetTickCount follow the same
+  time. A wait loop moves the time, so what it waits for arrives. `HPPOA_STEPLOCK=0` turns it off.
+- **Seeding.** `HPPOA_SEED` sets every random generator at each chapter start and makes the other threads' work visible at fixed
+  points of the game thread (archive reads, memory card, sound worker, APU). It is for proof runs only. Sound is poor in such a
+  run.
+- **Evidence.** Lock off: the train load reads 36.6 to 221.8 s of game time; lock on: no jump. Seeded replays of one recording
+  give equal step logs. Open: 3 of 8 replays of one recording read the pad once less at boot and ended with a different player
+  object hash (positions equal). The difference is one absolute game time. An "identical" claim needs equal boot poll counts.
+
+### Wide picture and side objects (`view.c`)
+
+- **Cause.** The game knows 4:3 only. Its logic reads its own camera matrices, and culls write fields that gate timed steps.
+  A wider matrix in the game would change the game.
+- **Fix.** Only what the GPU gets is widened (Hor+). Each hook changes a few words of memory for one call and puts them back.
+  The HUD and menus stay in the 4:3 middle and are cut at the game's own screen edges (this removed a second health ring). For
+  drawing only, the culls are asked again with the wide view: pieces (0x41FD0), whole objects (0x2C950) and rooms behind doors
+  (0x518D0).
+- **Side poses.** An object with a pose (a person, a door, a chest) gets a new pose from 0x125A00 only when the 4:3 view sees
+  it, and the bones are game state. For an object only the wide view sees, `side_pose()` saves its bones and the pose buffer,
+  calls 0x125A00, draws, and puts everything back.
+- **Head turn.** The game turns a character's head bone (0x212610, bone 18) after the pose, only for characters the 4:3 view
+  saw. It is left out at the sides, because the same call advances the character's own angles. Two bones under the head (probably
+  the eyes) differ too; what moves them was not found. So a head can turn a little as a person comes into the 4:3 view.
+- **Evidence.** Screen against 4:3 on the owner's seeded recording: step logs equal over about 11,350 steps; 16:9 equal over
+  11,351 steps on an earlier build. With a turning camera: up to 459 side objects a picture, 20,000 checks, 0 unexpected writes
+  (`HPPOA_POSE_CHECK=1`). Doors, chests, urns, torches, pixies, beans and the Monster Book were seen at the sides. Not seen: the
+  owl, Peeves, a Carpe Retractum target. A figure in the train that the check reports as different is one the game itself
+  leaves in an old pose.
+- **Not proven or open.** Words that follow the shape remain in the graphics library's own copies. A review found, and nothing
+  has checked since: a movie's sides may keep an old picture, some front-end triangles may pass the 4:3 middle, one picture may
+  have the wrong shape when Picture changes.
+
+### One false step of 100 ms after a load (`clock.c`)
+
+- **Symptom.** In a recording at 60 fps, some scene starts and loads show two capped steps: 100 ms, 16 ms, 100 ms. The second
+  one is not real time.
+- **Cause.** While the game waits for a load, the lock's time moves on by 10 ms a poll, past the next vblanks. The presents
+  after it then add nothing or a part of a vblank. The clock's least step (16 or 33 ms) runs ahead of the lock, the next
+  difference is below zero, and the unsigned compare makes it the 100 ms cap.
+- **Fix.** After a present that added only a part of a vblank, the lock goes on to the next whole vblank a frame later
+  (`hppoa_tick_target`). Presents on the vblank grid are not touched.
+- **Evidence.** Unit test with 0 to 12 polls at both rates: the false step appears without the fix and never with it.
+
+### Menu and loading bars at full width (`view.c`)
+
+- **Cause.** At wide shapes all 2D is put in the 4:3 middle, so the parchment bars of the menus and the loading screen ended
+  there, and the loading screen's sides showed the level's clear colour.
+- **Fix.** A full-width piece 73 to 81 high at the top or bottom edge goes the full width; the screen is cleared to black beside
+  a loading screen (the owner's choice). The bars get wider, letters on them included. The pause menu's shade and the
+  inventory's sliding bars go to the edges too. Cutscene bars stay full as before.
+- **Evidence.** Main menu, options, bonus pages, trailers, load game, loading, pause and inventory were seen.
+
+### 60 fps (`clock.c`, row in Tweaks, off)
+
+- **Cause.** D3D asks two vblanks a picture, and the game steps by time once a picture.
+- **Fix.** The present word asks one vblank, the clock's floor goes from 33 to 16 ms, and a script's or the pause menu's fixed
+  step is halved (odd ms on every other tick). The row changes the game: each step is half as long.
+- **Evidence.** 599 steps in 10 s of game time against 300. Walking speed about the same; one walk ended 2.2 units apart, up to
+  124 apart on the way. Spells, ledge, glide, climb, loads and scenes work; four lesson scenes last as at 30 (within 45 ms);
+  a 97-minute session ran without a fault. Loading takes about half the game time, because each loading picture is one step.
+  In the pause menu the clock runs at 0.75, because the game sets its own 25 ms step there.
+- **Not tested.** The Carpe Retractum pull, lip sync by ear, collisions side by side.
+
+### Skip Cutscenes (`tweaks.c`, off)
+
+- **Cause.** The game's own skip ends almost no scene. Forcing it drops the timeline's later events and runs the scene's "skip"
+  script; 0.1.x saw a scene loop after that.
+- **Fix.** The scene is not cut. After a press of Start or Back the game runs its own steps with no wait for the display, one
+  picture about every 36 ms, sound off; other threads follow the step lock's time. It ends when the scene changes. The press is
+  hidden from the game. A press that first shows in a scene's first 200 ms was made in play and is ignored. The sound queue is
+  emptied at the end.
+- **Evidence.** A recording with 11 scenes skipped gives the same 11,333 common steps as watched. The same for the dormitory and
+  dementor scenes. Not every scene of the game was run.
+
+### Menu pause (`pause.c`)
+
+- **Cause.** The settings menu runs on its own thread; the game played on under it.
+- **Fix.** In play only (not in cutscenes, loading or menus), the pad state the game reads gets a Start press until the game's
+  pause byte is set. So the game pauses through its own menu. Closing the settings leaves the pause menu up.
+- **Evidence.** Unit tests (`test_hppoa_pause.c`) and runs that opened the menu in play.
+
+### Upgrade from 0.1.x (`installer/`, `games/hppoa/installer/`)
+
+- **Cause.** 0.1.x kept saves in `game/UDATA` and `TDATA`, other settings keys, and its own build folder.
+- **Fix.** Before the app swap the old `settings.ini` is copied. After it, saves move to `saves/xboxrecomp/` (merged, never
+  overwritten), changed settings are carried, the old file stays as `settings-0.1.ini`, each dropped value gets a log line. A
+  step that fails is done again by the next install.
+- **Evidence.** The real installer from a DMG on a copy of a 0.1.2 install: five save files identical; a forced failure and a
+  retry worked; a wrong disc and an incomplete folder were refused. **Not done:** loading a moved save in the new game, a fresh
+  install from a disc image, the installer's window.
+
+### Smaller fixes
+
+- **Orange faces (Malfoy on the train).** One image on two texture stages was squared. The shared renderer's repeated-layer
+  pass-through is on (`game.c`). Off: 5 of 8 pictures orange; on: 8 of 8 normal. What switches the second layer on is an object
+  flag (+0x70 bit 4); what sets that flag, the "Malfoy override", is **unknown**. The console's look is unknown.
+- **Slow motion on the train.** A script sets a fixed step of 20 ms for about 11.6 s. The port does not; this is the game's own.
+- **Options "(" glyph.** A text texture narrower than its drawn span repeated its first letter (`apt_text.c`).
+- **Present delay.** The wait after the vblank only ever grew. It now shrinks again: submit to display p50 41.4 to 24.8 ms.
+- **App Nap.** A hidden window slowed the game to about 40 fps.
+- **Loading screens** show 20 pictures a second by the game's own design.
+
+---
+
+# 0.1.x (history)
+
+Status at the time: 0.1.0 (2026-11-25), the first release; 0.1.1 and 0.1.2 followed. It started from the tree of
+[hpcos-xbox-port](https://github.com/sanyokkua/hpcos-xbox-port) at `8342d21`, on the NFS Underground 2 port's engine
+([nfsu2-xbox-port](https://github.com/sanyokkua/nfsu2-xbox-port)).
 
 ## Sources (pinned)
 
@@ -18,8 +142,7 @@ Status: **0.1.1 (2026-11-26)**: 0.1.0 plus two renderer fixes (movie frames, ful
 | This game's facts, bring-up notes, region data, Windows recomp (SCDA D3D8 HLE) | [Barthes-Recompiled/HP3-Recompiled](https://github.com/Barthes-Recompiled/HP3-Recompiled) (MIT) | `ecd59ad` (2026-11-01) |
 | Disc | Xbox USA, plain XISO (partition offset 0), `default.xbe` 3,190,784 bytes, SHA-1 `51b09e01169fda86f2cb7e5ce45ee80a10268918`, title `0x4541004C`, XDK 5849, entry `0x111DB`, `.text` 2,440,292 bytes | section digests in `mac/xbe_check.py` |
 
-Both references are cloned (shallow) into the gitignored `upstream/` and never committed. What is taken from each:
-`docs/upstream-patches/README.md`.
+Both references were cloned (shallow) into the gitignored `upstream/` and never committed.
 
 ## 0. Phase 1: the new tree (done)
 
@@ -164,26 +287,7 @@ New Game, the Hogwarts Express cutscene, the corridor, the luggage car and the F
    x1.000 afterwards with speech in step (spectrogram), so nothing visible was found. On the single-core console the same
    loop also spins while the loader waits on the DVD, so this may be the console's behaviour too. HP-POA-Xbox-Recomp's fix
    (`hle_clock.c`: a tick with no frame since the last one sleeps 1 ms with a 1 ms floor) is the candidate if a symptom shows.
-4. **60 fps** (`HPPOA_FPS=60`, overlay Display > Frame Rate, from the next start). Present's NOP trap word is
-   `(interval << 5) | 1` as in CoS/NFSU (`49980141`: 2 vblanks): the PGRAPH handler hook rewrites it to 1 vblank.
-   Alone that would run the game at double speed (33 ms floor a 16.7 ms frame). The clock: the minimum step becomes 1 ms
-   each tick (HP3-Recompiled's measured choice: a 10-16 ms floor puts the clock ahead after a short frame and the next tick
-   steps 100 ms); a cutscene's fixed step (setter `sub_00213E40`, getter `sub_001E7640`, both checked: `mov [ecx+0x14],v;
-   ret 4` / `mov eax,[ecx+0x14]; ret`) is split over two frames with the odd ms carried, and the getter answers the
-   script's own value (HP-POA-Xbox-Recomp). Evidence over the route: `[fps] flip interval 2 -> 1 vblank`, 59.6-60.0 fps,
-   game clock x1.000 in every window but the load, screenshots identical to 30 fps (`build/t/c60/sheet.png`). No cutscene
-   on the route sets a fixed step (no `[CLOCK] fixed step` line), so the split is untested here. Not ported:
-   HP-POA-Xbox-Recomp's lip-sync follow (needs their host mixer's voice levels) and the Carpe Retractum ledge step at 60 fps
-   (`sub_000CDFB0`, a level far from the train): both listed as open.
-5. **Skip Logo Movies** (`HPPOA_SKIP_LOGOS=1`, overlay Tweaks). PlayMovie `sub_001AC0A0` (thiscall, `ret 8`, name then a
-   flag) runs as always and for `eac*` and `wb` the player `[0x364120]` is stopped at once with `sub_0005DC90` (the stop
-   StopMovie uses), so the next frame ends the movie the game's way. Evidence: `[movie] logo EAC_USA skipped`, `logo wb
-   skipped`, `intro.mad` on screen at 20 s instead of 30 s.
-6. **Skip Cutscenes** (`HPPOA_SKIP_CUTSCENES`, on unless 0, overlay Tweaks). The cutscene manager is the singleton
-   `0x365EA8` (`sub_000616A0`): `+0x8C` the cutscene playing, `+0x99` skippable. The Apt native SkipCutscene (`0x1FB90`,
-   called when A is pressed in a cutscene) runs `sub_00061520(this, force)`, which ends a skippable or forced one with
-   `sub_00062170` and sets the menu's `CutsceneSkipped`. Almost no cutscene is skippable (`+0x99` stays 0). Start or
-   Back ends a skippable one that way and fast-forwards the others: see 1h (play test 3) for why and how.
+4. **60 fps, logo skip, cutscene skip.** 0.1.x had its own hooks for these. 0.2.0 replaced all three (see above).
 
 7. **Saves work and land in the player folder (no fix needed).** Saving is off in the train (pause menu: Save Game greyed);
    it is on at Hogwarts. Dev helper `HPPOA_START_CHAPTER=<chapter>[:<room>]`: the chapter start `sub_00115390` (cdecl:
@@ -492,62 +596,11 @@ frame, for scripted runs), and `[dl]` prints stage 0's texture coordinates (`uv0
    - Not changed: the renderer (compiles, GPU load) is outside this branch, and the remaining single-frame hitches are
      the game's own synchronous loads. Before/after numbers: none (no change made).
 
-## 1h. Play test 3: Skip Cutscenes skips every cutscene (fast-forward)
+## 1h. Play test 3: Skip Cutscenes
 
-Owner's report (`.wt/PLAYTEST3.md` issue 1): after `d3b878c` Start/Back did nothing in almost every cutscene (only
-`+0x99` skippable ones were ended); before it, forcing every cutscene ended `inhogex_07` (the dementor) and
-`inhogexcam_01` then looped forever.
+0.1.x fast-forwarded a scene with a larger clock step. 0.2.0 removed this code (see Skip Cutscenes above). What still holds:
+ending a scene by force drops the timeline's later events.
 
-1. **How a cutscene ends (disassembly, `tools/xdis.py`; script constants from `data/misc/intro_hogwartsexpress.hpb`).**
-   The level script plays a cutscene with PlayScene(orc, done, skip): `sub_00061F10` looks both script functions up by
-   name on the level's script module and keeps their handles at `+0x1C` / `+0x20` of the cutscene object. Each frame
-   `sub_00062100` advances the cutscene's time and steps the orchestrator (`sub_001A53B0`), which fires the timeline's
-   events in order; past its length it calls EndScene `sub_00062090`, which runs `done` through the script VM
-   (`sub_001B8C70` -> `sub_001B88D0`) and starts the next queued scene. A skip, `sub_00062170`, clears the subtitle,
-   puts the orchestrator in skip mode (`+0x34 = 1`, `sub_001A50D0(1)` on every track), runs EndScene (so `done`), then
-   runs `skip`, and posts `PostSkipScene`. So a forced end drops every timeline event after the press and runs a `skip`
-   function the title never runs for an unskippable scene. The dementor's `Cutscene_EnterTheDementor` plays `InHogEx_07`
-   with `done = _Over_1` (sets up the dementor) and `skip = _Skip` (only starts the music `MUS_HE_DEM1`), then queues
-   `InHogExCam_01`. Not proven: which lost event or call made `inhogexcam_01` loop for the owner. A staged forced end
-   (below, `forceA`, `forceC`) went on to the chase; the loop needs something of the owner's run that the staging lacks.
-2. **Fix: fast-forward, not end** (`engine/src/recomp_manual.c`, "Cutscenes"). Start or Back in a cutscene that is not
-   skippable sets the game clock's fixed step (`0x38BA6C +0x14`, not clamped, unlike real-time steps) to
-   `HPPOA_FF_STEP` ms a tick (100: the step the timer itself takes after a hitch) and flips every frame on the next
-   vblank (the PGRAPH handler's trap rewrite, as 60 fps), with the sound muted (`xa2_set_mute`), until `+0x8C` changes;
-   then the title's own fixed step goes back. The getter `sub_001E7640` answers the script's own value meanwhile, so a
-   script that saves and restores the step keeps its value. About 6x at 30 and 60 fps. The scene plays out: every
-   event fires and `done` runs, as on the console. Skippable ones still end the game's way. The level scripts' scenes
-   with the bars that are not orchestrator cutscenes (`+0x8C` 0, Apt screen `widescreen` from SetTraceControlMode
-   `sub_00020220`, e.g. the Marauder's Map challenge's opening) are fast-forwarded the same way until the screen
-   changes. HP3-Recompiled's idea (scaled QPC, `hle_skip.c`), applied through the clock's own fixed step instead.
-   `HPPOA_CUTSCENE_FF=0` off (unskippable ones play, as `d3b878c`), `=force` the old forced end (A/B only).
-   Speech: the timeline does not wait on it (game ms against wall ms in the logs is the full 6x).
-3. **Dev aids.** `HPPOA_CALL_SCRIPT="<s>:<function>,..."` runs a level script function by name `<s>` seconds after the
-   first clock tick (the module and lookup PlayScene uses). The train's dementor scene without the luggage-car puzzle
-   and the fights: `112:Cutscene_MBOM_Defeated,125:CutScene_DinerCarDoTauntRon,140:Cutscene_DinerCarMalfoyAttacks,
-   155:Cutscene_DinerCarDuelWon,170:Cutscene_EnterTheDementor` (New Game, walk up the corridor 92-104 s): the dark
-   dining car, Ron frozen, then inhogex_07 -> inhogexcam_01 -> the chase, as in the owner's recording.
-   `HPPOA_FF_AUTO=<n>` fast-forwards the next n unskippable cutscenes without a press. `HPPOA_CUTSCENE_LOG=1` also
-   logs the Apt screen and, on a forced end, the `done`/`skip` handles.
-4. **Evidence** (30 fps unless named; shots `build/t/<run>/shotN.png`, sheets `sheet.png`):
-   - (a) train opening, Start (`ff_train`): `[cutscene] 8220CFBC fast-forward (not skippable), 100 ms a tick`,
-     `fast-forward done: 11400 game ms in 3812 wall ms` (before the vblank flips: 3x); shot2 its last line "I think
-     Scabbers went that way...", shot3/4 Harry in the corridor with the HUD, shot5 the luggage-car cutscene next. At
-     60 fps with Back (`train60`): `fast-forward done: 19400 game ms in 3235 wall ms`, then `[CLOCK] ... x1.000`.
-   - (b) dementor, pad Start in each scene (`ffpad`): `8220B384 fast-forward` (inhogex_07, shot1 "Harry? Harry!"),
-     `fast-forward done: 13800 game ms in 2302 wall ms (next 8220B2DC)`, `8220B2DC fast-forward` (inhogexcam_01, shot2),
-     `done: 5800 game ms in 977 wall ms (next 00000000)`; shots 3-15 the chase in the dark car with the HUD, the
-     dementor, the kiss, then the game's own restart (inhogexcam_01 again, natural, at game ms 537260). Without presses
-     (`nat`): the same chain at 1x. Forced end (`forceA`, `forceC`, `HPPOA_CUTSCENE_FF=force`): `8220EABC script
-     functions: done 810B43EC skip 810B4908`, `skipped (skippable 0): ended`, then inhogexcam_01 (`done 810B472C skip
-     00000000`) and the chase.
-   - (c) Hogwarts, the owner's `SaveGame-2` (Load Game, slot 3): the Marauder's Map challenge's opening (scripted, Back,
-     `hw2`): `00000001 fast-forward (scripted scene, screen widescreen)`, `done: 6600 game ms in 1102 wall ms (next
-     00000000, screen pre_ig)`, shot3+ Harry and Ron with the HUD. Its next cutscene N0Maraud_04 (called with
-     `HPPOA_CALL_SCRIPT=97:N0MARAUD_04_CutScene`, Start, `hw3`): `8220EA14 fast-forward (not skippable)`, `done: 10300
-     game ms in 1721 wall ms`; shots 6-11 the pixie fight with the HUD. `SaveGame-1` loads (`hw1`, sixth floor); no
-     cutscene was reached from it by script.
-   - Not verified: the exact play-test-3 loop; a skippable (`+0x99`) cutscene; the owner's own pad and timing.
 ## 1i. Play test 3: floor blotches (issue 3) and the flat close-up (issue 4)
 
 Owner's play test 3 (`.wt/PLAYTEST3.md`, recording 13.49.25). Places found by matching the images to the recording
@@ -698,51 +751,6 @@ the render thread while the frame waits.
 Not done: compiling a first-seen program off the render thread (draws would have to be skipped or wait; no such pattern in this
 renderer). A first-seen program still costs one 50-90 ms frame, once per player.
 
-## 1. Phase 2: the to-do (items 1 done above)
-
-1. Lift: `engine/tools/regen.sh` with this XBE (`LIFT_ONLY=1` to skip the disassembly). Seeds are empty; start from the facts in
-   `docs/upstream-patches/README.md` (3 seeds both references agree on: `0x000777F0`, `0x000CBEE0`, plus `0x00243390` from
-   HP3-Recompiled, `0x000FCC70` from HP-POA).
-2. XDK 5849 glue by signature (`tools/sigmatch.py`, `tools/xdis.py`): see the checklist. HP3-Recompiled's `docs/bringup.md` lists
-   PoA USA addresses found by matching HP1's XDK 5659 library into this one (`D3D__pDevice` `0x00275FE8`, ...), to be
-   verified here, not trusted.
-3. Boot blockers one at a time, then renderer gaps, then input, movies (`.mad`, EA's own player), then the user's play tests.
-4. Per the repository rule: an engine fix found here that the other Xbox ports lack is backported (NFSU1, NFSU2, HP1, CoS).
-
-## CoS hooks to re-find for HP3
-
-PoA status (2026-11-24): **1-5 and 7 installed** (step 2, table in 1b); 6 done in step 1; 8 not needed so far (`.mad` movies play as
-textures, no overlay call); 9 and 10 not seen (no DVD-race or loader stall up to the train); 11, 12, 15, 16 not started (features/dev tools);
-13, 14 CoS-only (PoA's crash guards are other functions, `docs/hp-poa-hooks.md`); 17 not needed (no such patch found yet); 18 replaced by
-PoA's 86 seeds. The CoS rows below keep CoS's addresses.
-
-
-Everything below was in `engine/src/recomp_manual.c` for Chamber of Secrets (XDK 5028, NTSC); the addresses are **CoS's and mean
-nothing in this executable**. The old file is in hpcos-xbox-port at `8342d21`. A hook is a strong `void sub_XXXXXXXX(void)` in
-`recomp_manual.c` that calls the lifted original as `sub_XXXXXXXX_gen`. Order of need: boot (1-6), input (7), movies (8),
-the rest.
-
-| # | Name | Purpose | CoS address(es) |
-|---|---|---|---|
-| 1 | CRT `memmove` (memcpy shares the body) | the MSVC CRT's backward-copy and tail paths use jump tables indexed by a negative register that the lifter cannot follow: copies lost their tail. Replaced by the host `memmove` | `0x127A00` (a second copy at `0x2A9450` was not hooked) |
-| 2 | `D3D_BlockOnTime` (fence wait) | with the pushbuffer executor, hands the real GPU semaphore to it once and runs the original wait; without it, reports the GPU caught up. Device pointer global, semaphore at device `+0x30`, write sequence at `+0x2C` | `0x1359D0`; device pointer `0x140888` |
-| 3 | D3D vblank ISR and PGRAPH handler | run at DISPATCH_LEVEL (raise the IRQL, release the guest lock around it) so the DPC and a busy-wait never interleave (a flip stayed pending forever); report flips retired (`+0x1BC`); the vblank taken; the PGRAPH trap lock; **frame-rate uncap** (`HPPOA_FPS=60` rewrites the flip interval in the trap word) | ISR `0x139080`, PGRAPH `0x139690`; D3D DPC `0x1398D0` (seeded, not hooked) |
-| 4 | DSOUND DSP command post | registers the DSP's completion word (`scratch + 0x810`) with the runtime's ack list, then runs the original | `0x1465D2` |
-| 5 | AC'97 channel reset | the compiler hoisted the NABM register load out of the wait loop: reimplemented with the reset completing at once; uses the NABM table, the lock helpers and the re-arm | `0x14CBAD`; table `0x14DB74`; helpers `0x144510`, `0x144543`, `0x14C9B7` |
-| 6 | DSOUND tag range | MmGetPhysicalAddress callers inside DSOUND get tagged addresses (now `HPPOA_DSOUND_LO/SIZE` in `region_profile.h`) | `0x1444E0` + 40,740 (done for HP3: `0x2B66E0` + 37,428) |
-| 7 | XInput replacements (direct host pad, `HPPOA_XINPUT_USB=1` keeps XAPI's) | XInitDevices (+ 250 ms poller reporting insertions), XInputOpen, Close, GetCapabilities, GetState (packet number on change, optional pad replay), SetState (rumble to the host pad, completes at once). Device-type record: gamepad type, begin/end of the linked types | `0x176729`, `0x1771FB`, `0x177251`, `0x17725D`, `0x17743B`, `0x1774A7`; types `0x176294`, `0x176264`..`0x17626C` |
-| 8 | Movie overlay (UpdateOverlay, EnableOverlay) and GetDisplayFieldStatus | YUY2 frames converted to RGB and drawn by the Metal movie layer; the XMV player polled the field status in a busy loop (waits for the next vblank when called from the decoder). **For HP3: movies are `.mad` through EA's own player, no XMV section**: re-find the overlay calls and the player | `0x136520`, `0x1366A0`, `0x133790` (return address `0x14F063`) |
-| 9 | File-cache hold (the DVD latency race) | worker thread waits while the main thread is between allocating a request and hooking it (200 ms at most); the worker's wait for work becomes 50 ms waits; the status polls end the hold | queue `0x1133F0`, alloc `0x113090`, hook `0x112E20`, worker loop lock `0x114EB0` (return `0x1125DE`), wait `0x114A10` (return `0x11263B`, calls `0x10E5D2`), take `0x114BF0`, push `0x114B60`, polls `0x1129D0`, `0x112BA0`, `0x1138B0`; worker thread `0x1146C0`, loop `0x1125A0`, chained reader `0x1136C0`. Check first whether HP3 has the race |
-| 10 | Loader callbacks' order | the boot and level loaders' callbacks published their state before their result; same work, state last. 12 callbacks | `0x163E0`, `0x16410`, `0x16440`, `0x16460`, `0x16490`, `0x164C0`, `0x164E0`, `0x16510`, `0x16530`, `0x16550`, `0x16570`, `0x165A0`; states `0x1BE8C8`, `0x436F2C`; results `0x436F40`..`0x436F60`. Check first whether HP3 stalls at boot |
-| 11 | Logo movie skip | the movie player returns at once for the logo names (Settings > Tweaks) | `0x18D40` |
-| 12 | Cutscene fast-forward (Start/Back in a cutscene) | vblank and APU clock run 6x (`xbox_vblank_turbo`, `nv2a_mtl_turbo`), muted, render and Swap only every 250 ms; the press is hidden from the game; stops when the camera mode leaves 7 | camera mode `0x50C2E4`; render `0x35190` (prep `0x38C80`), Swap `0x134D70`; pad read in GetState. Needs the cutscene state of HP3 (HP3-Recompiled has not found it either) |
-| 13 | Spawner clean-up guard | removing a live entity twice corrupted the entity list | `0xFC830` (entity list `0x5242FC`, pool `0x524304`) |
-| 14 | Diagnostics | entity list check before the world's walk, with the last removals (`0x42D60`, `0x42FF0`); the wild-call context printed the entity pool (the ICALL log is now generic); save-check logging (`0x16D40`, `0x18AD0`, `0x18570`); DS `GetCurrentPosition` trace (`0x145337`) | |
-| 15 | Save slot kept in play | the game systems' init reset the save slot to -1 after End Day: saving did nothing | `0x4ABF0`; slot `0x51DF64` |
-| 16 | Dev tools | warp to a level (`HPPOA_WARP`: `0x4AD50`, level table `0x1E3DE8`, start `0x527DFC`, `0x1EF704`), save now (`0x4DD30`), player position log and teleport (`0x53710`, player entity `0x530408`), differential capture around it (`tools/difftest.py`), pause-menu debug rows (`0x527F26`), pad replay, `.data` snapshots (`0x18E680`..`0x54EDB0`), `HPPOA_PEEK` in `xbox_after_vblank_dpc` | as listed |
-| 17 | Lifted-code patch | `sub_000C0001` starts with a branch on its caller's flags (the lifter gave `_flags = 0`): `engine/tools/patch_gen.py` | `0xC0001` (the null check after `0xBFFFF`) |
-| 18 | Seeds | 177 hidden-function seeds from HP-COS in `engine/config/seed_functions.json` | now `[]` |
-
 ## Backport candidates (runtime and toolkit fixes found here)
 
 Not applied to the other repos (rule: an engine fix found in one Xbox port goes to NFSU1, NFSU2, HP1, CoS):
@@ -790,36 +798,6 @@ Not applied to the other repos (rule: an engine fix found in one Xbox port goes 
     Any port that logs `texgen 8512/8511/2402 ... not generated` (NFSU2 car reflections?) gets them.
 12. **Not to backport as is: the skin second-layer pass-through** (`skin_second_layer`) is PoA's data; the matcher is narrow
     but other titles may draw a texture over itself by modulate 2x on purpose.
-
-## 2. Tools
-
-Dev scripts (inherited): `tools/stubcheck.py` (is any empty stub real code), `tools/run_test.sh <name> <secs> <shot times>`
-(a scripted run with screenshots; `HPPOA_BIN=` runs another binary), `tools/sheet.sh`, `tools/seedcheck.py` (is every seed an instruction start), `tools/addseed.py`,
-`tools/relift.sh`, `tools/immscan.py` (functions referenced only by an immediate), `tools/play_dev.sh` (play in a window, own HOME), `tools/sigmatch.py`, `tools/xdis.py`. Configure
-(as `tools/build_release.sh` does): `engine/tools/regen.sh`, then CMake with `-DNFSU2_GEN_DIR=engine/gen`, target `hppoa_recomp`.
-
-## 3. Not verified / open issues (after step 3)
-
-- **Play beyond Night 0's dormitory**: spells, fights, the Dementor scene, later chapters not tried.
-- **Load spike of the game clock** (step 3, item 3): 80-150 s of game time in about a second while the train level loads, at 30
-  and 60 fps; no visible effect found. HP-POA-Xbox-Recomp's loading-loop pacing is the candidate fix if one shows.
-- **60 fps**: a cutscene with a fixed clock step was not met on the route (the split is untested); lip-sync follow and the Carpe
-  Retractum ledge step (HP-POA-Xbox-Recomp) not ported.
-- **Skip Cutscenes** (1h): the forced end's exact loop in play test 3 (inhogexcam_01 replaying) was not reproduced in a
-  staged run; the fast-forward does not use that path. A skippable cutscene (`+0x99` set) was not met in the runs, so
-  the game's own skip path is unchanged but untested this round.
-- **Load Game screen**: the slot names showed a moment after the screen (one shot had an empty list); not checked further.
-- **NV2A lines** one host pixel wide (step 3, item 8); PoA's one line (the shadow fade mask) lands whole (1d item 1).
-- **Play test 1 open items** (1d): Malfoy's orange/blinking face (not reproduced; the dining car not reached by script). The Options "(" glyphs are fixed by a
-  hook (1d item 4); whether the console shows them too is not checked.
-- **Renderer** not checked: fog, W-buffer bit of CONTROL0, post-effect thresholds (CoS's).
-- **Play test 3** (1j): the rug cut is shown fixed in a same-frame split; the DADA plank patch is not reached (same cause expected).
-- **Play test 3** (1h): character shadow strength vs the console; AO units (near 10 / far 10010) left for the owner; specular lighting missing.
-- **Host pad in scripted tests**: a controller connected to the Mac also drives the overlay during `tools/run_test.sh` runs (one run's
-  settings were changed that way); check `[overlay] open` in a test log.
-- **Rumble**: XInputSetState goes to the host pad; not tested with a real pad.
-- Run it: `tools/play_dev.sh` (own HOME in `build/play`). Scripted: `RECOMP_PAD_SCRIPT="10000:start:200,..." tools/run_test.sh <name> <secs> <shots>`
-  then `tools/sheet.sh build/t/<name>`.
 
 ## 4. Release 0.1.0 (2026-11-25)
 
@@ -874,35 +852,8 @@ After the owner's play test 4 (no issues), at `0961689` plus the release commits
 
 ## 0.1.2: overlay audit (2026-11-28)
 
-Every row of the settings overlay, proven in the running game (dev build, M1 Pro, 2560x1440 window), in a throwaway HOME
-and game copy, the method of hp1-xbox-port's PORTING 3g: rows changed live with `NFSU2_OVERLAY_SCRIPT` or set at launch,
-shots of the presented frame (`NFSU2_OVERLAY_SHOT`), sound from `RECOMP_AUDIO_DUMP`. Scene: New Game by pad script
-(`HPPOA_START_CHAPTER=1`), then the game's pause menu, so the picture stands still under the overlay. Per-cell numbers are
-mean |diff| x10 of 12x8 cells; "edge" is the mean |dx| of green in the strip left of the panel.
-
-| Row | How proven | Evidence | Verdict |
-|---|---|---|---|
-| Display | live Window -> Full Screen -> Window | `[metal] drawable 3456x2234`, then `3456x2104` (from 2560x1440) | works |
-| Resolution Scale | live 3x -> 2x -> 3x on the title | `[MTL] rendering at 2x`, `3x`; PSNR to the first shot 32.3 dB at 2x, 36.1 dB back at 3x | works |
-| Picture | A/B at launch, title menu | **Was wrong:** Fit showed the 4:3 picture stretched to 16:9 (the menu's round glow wide); now 4:3 with bars, Fill stretched | fixed, works |
-| Frame Rate | Original vs `HPPOA_FPS=60`, `RECOMP_FPS_LOG=1`; `fps=60` in settings.ini | 30.0 fps vs 59.9-60.0 fps on the same route; `[fps] frame rate: 60` read back from the file | works |
-| Anti-Aliasing | live On/Off x3 | strip edge 0.240 / 0.236, lower part 0.192 / 0.188, the same in all three pairs | works (small at 3x) |
-| Anisotropic Filtering | closed-menu shots 16x/Off/16x, at 3x and 1x | same-setting shots differ only where the pause menu animates; 16x -> Off changes the corridor by 0.1-0.4 per cell at 3x, 1-1.9 at 1x | works, mostly at low scales; help text now says so |
-| Effects | live Bloom -> AO -> Off, x2 | `[post] ... ambient occlusion on` / `bloom 0.00`; the scene right of the panel changes 1.4-3.0 per cell (AO), 1.1-1.7 (Off); Bloom -> Bloom 0 | works |
-| Gamma | live Original/Modern/Warm x2 | `[post] gamma modern` / `warm`; strip luma 16.89 / 20.23 / 13.64, repeatable | works |
-| Master Volume | live 100 -> 0 -> 100 % | output RMS 345 (steady), down to 0 for 2 s, back to 345 | works |
-| Vibration | `RECOMP_RUMBLE_TRACE=1` | XInputSetState (direct path) feeds `usb_gamepad_output` (the row's scale) and `SDL_GameControllerRumble`; no rumble reached by script | proven to SDL by code; motors not tried |
-| Keyboard as Controller | launch with no pad | `[keyboard] on: ...` (virtual pad on port 0) | kept; keys into the game need a person |
-| Skip Logo Movies | `HPPOA_SKIP_LOGOS=1` | `[movie] logo EAC_USA skipped`, `logo wb skipped` | works |
-| Skip Cutscenes | default On, New Game with Start pulses | `[cutscene] 821FA95C fast-forward (not skippable)`, `done: 3600 game ms in 610 wall ms`; scripted scenes the same | works |
-| Performance Overlay | live On, menu closed; Off | box top left `30` fps `34` ms; gone after Off | works |
-| Logs | live Open (a `logs/` folder next to the run's `player/`) | Finder opened the window "logs" | works |
-| settings.ini | `aniso=8`, `fps=60` in the file | next start `[overlay] settings: ... fps=60 ... aniso=8 ...` | works |
-
-Found and fixed:
-- **Picture Fit stretched the picture to 16:9.** The runtime answers a 16:9 TV by default (`RECOMP_WIDESCREEN`); PoA draws
-  4:3 whatever the flag, so `present()` widened it a third. `engine/src/main.c` now defaults `RECOMP_WIDESCREEN=0`, as GoF.
-- **Anisotropic Filtering help** said "sharper floors and walls"; it now says textures with mipmaps, little change from 2x up.
+The rows of the 0.1.2 overlay were checked in the running game. That overlay is gone; today's rows are in
+[settings-audit.md](settings-audit.md). The check found Picture "Fit" stretched to 16:9, fixed in 0.1.2.
 
 ## Pitfalls (each cost a run)
 

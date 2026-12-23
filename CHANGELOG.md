@@ -1,17 +1,47 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## 0.2.0 (Unreleased)
 
-- New installer window. It checks your disc image and refuses another game or a file that is not a disc image.
-- Updating from 0.1.2: open the new installer and choose **Rebuild**. It does not ask for the disc again.
+The port moved to the shared engine, settings menu and installer of the Sorcerer's Stone port.
+
+### Upgrading from 0.1.x
+
+- Open the new installer and choose **Rebuild**. It does not ask for the disc again.
 - Your saved games move to the new save folder unchanged. Nothing already there is overwritten.
 - Settings you had changed are carried over where this version has them; the old file is kept as `settings-0.1.ini`.
 - Not carried over, and named in the install log: the 1.5x resolution scale, the Fill picture, 60 fps, Bloom with ambient
   occlusion, and a vibration strength other than on or off.
-- Skip Cutscenes is now off unless you turn it on in the settings menu (Tweaks); in 0.1.2 it was on. If you had turned it
-  off, it stays off. With it on, press Start or Back in a story scene: the scene races by without sound to its own end.
-- Keyboard: Enter is now only the A button. Press **P** for Start: it passes the title screen and pauses.
-- If you never changed Effects, Bloom was on in 0.1.2 and is now off; you can turn it on in the settings menu.
+- Skip Cutscenes is now off unless you turn it on (Tweaks); in 0.1.2 it was on. If you had turned it off, it stays off.
+- Effects (bloom) is now off unless you turn it on; in 0.1.2 it was on.
+- Keyboard: Enter is now only the A button. Press **P** for Start.
+
+### New
+
+- A new installer window. It checks your disc image and refuses another game or a file that is not a disc image. It can stop,
+  rebuild and remove.
+- A new settings menu (pages Graphics, Sound, Controls, Tweaks, Other) with an FPS counter. Opening it in play pauses the game
+  with its own pause menu.
+- Resolution Scale up to 8x; the first start picks the best step for the display, at most 3x.
+- Picture **16:9** and **Screen** (experimental, 4:3 is the default). More of the world shows at the sides, with doors, props
+  and people. The HUD, menus and movies stay in the middle; the menus' and loading screen's bars go the full width.
+- **60 fps** in Tweaks (experimental, off; it changes the game's step).
+- **Skip Cutscenes** works another way: after a press of Start or Back the scene runs all its own steps without waiting for the
+  display, silent, to its own end.
+
+### Fixed
+
+- The game's clock no longer jumps ahead while a level loads: its time is locked to the pictures.
+- A load at 60 fps no longer ends with one false step of a tenth of a second.
+- Start or Back pressed just before a story scene no longer skips it.
+- The delay before a picture reaches the screen no longer grows during play.
+- A character's face and clothes (Malfoy on the train) no longer flip between normal and orange.
+- An installed game whose window is hidden keeps its speed.
+- A movie that waits for the TV's even field can no longer stay black.
+
+### Changed
+
+- The sticks go to the game as the pad reports them (0.1.x stretched them by a learned travel).
+- The 0.1.x "Frame Rate", "Fit / Fill" and ambient occlusion choices are gone.
 
 ## 0.1.2 (2026-11-28)
 

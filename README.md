@@ -7,52 +7,48 @@ Silicon Macs.
 
 The game's own program, translated from the Xbox's x86 code into C and compiled for your Mac. It is not an emulator: there is no
 virtual Xbox, the game runs as a normal Mac app, with the disc's own levels, voices, music, cutscenes and movies. On top of that it
-has the things that make it play well on a Mac: up to 4x the Xbox's resolution, anti-aliasing, sharper textures at an angle,
-bloom, a settings menu over the game, 60 fps, and a few tweaks: skip the logo movies, and skip cutscenes.
+has the things that make it play well on a Mac: up to 8x the Xbox's resolution, anti-aliasing, sharper textures at an angle,
+bloom, a settings menu over the game, a controller or the keyboard, and an installer app. Experimental, and off by default: a
+wide picture (16:9) and 60 fps. Tweaks: skip the logo movies, and skip cutscenes.
 
-Almost everything here is other people's work, and this is their port as much as ours:
+This port stands on other people's work; see [Thanks](#thanks). The three Harry Potter games on the Xbox are by different
+studios (Warthog, Eurocom, EA UK) and have different engines; only the Xbox platform stack is shared. This one runs on EA UK's
+own engine ("Tb"), not RenderWare.
 
-- [xboxrecomp](https://github.com/sp00nznet/xboxrecomp) by **sp00nz** translates Xbox games to C and stands in for the Xbox's
-  hardware and system.
-- [nfsu2-sw](https://github.com/antoxa2584x/nfsu2-sw) by **antoxa2584x** and [nfsu2-ios](https://github.com/myUdav4iik/nfsu2-ios)
-  by **myUdav4iik** built the engine around it, with an Apple host and a Metal renderer, for *NFS Underground 2*;
-  [NFSU2Deadware](https://github.com/LeoDeadware/NFSU2Deadware) by **LeoDeadware** made that engine a Mac game. This port runs
-  on the same engine, by way of the [NFS Underground 2 port](https://github.com/sanyokkua/nfsu2-xbox-port), the
-  [Sorcerer's Stone port](https://github.com/sanyokkua/hp1-xbox-port) and the
-  [Chamber of Secrets port](https://github.com/sanyokkua/hpcos-xbox-port). The three Harry Potter games are by different studios
-  (Warthog, Eurocom, EA UK) and have different engines; only the Xbox platform stack is shared. This one runs on EA UK's own
-  engine ("Tb", the same family as the PS2 Chamber of Secrets), not RenderWare.
-- [HP-POA-Xbox-Recomp](https://github.com/MiddleDucky/HP-POA-Xbox-Recomp) by **MiddleDucky** and
-  [HP3-Recompiled](https://github.com/Barthes-Recompiled/HP3-Recompiled) by **Barthes-Recompiled** recompiled this very game for
-  Windows first and wrote down what it needs: where its functions hide, the XDK 5849 addresses, the game clock for 60 fps, the
-  cutscene manager and the movie player. This port takes their findings as facts, checks each on this disc, and writes its own
-  hooks from them. [HP-COS-Xbox-Recomp](https://github.com/MiddleDucky/HP-COS-Xbox-Recomp)
-  (the Chamber of Secrets recompile) and [HP-PS-Xbox-Recomp](https://github.com/MiddleDucky/HP-PS-Xbox-Recomp) are behind the
-  runtime fixes inherited from the sister ports.
+**Version 0.2.0, not released yet.** Experimental, worked on when time allows; **not actively supported**. You need your own
+disc image; this repository holds no game code or data.
 
-This project puts them together without changing the game's look (no HD texture packs), adds the settings menu, the tweaks and
-the installer, and keeps the same style as the other ports in this series ([Sorcerer's Stone](https://github.com/sanyokkua/hp1-xbox-port),
-[Chamber of Secrets](https://github.com/sanyokkua/hpcos-xbox-port), [NFS Underground 2](https://github.com/sanyokkua/nfsu2-xbox-port), [NFS Underground](https://github.com/sanyokkua/nfsu-xbox-port),
-[NFS Hot Pursuit 2](https://github.com/sanyokkua/nfs-hp2-ps2-port)).
+**Status (2026-12-23):** New Game, the Hogwarts Express and into Hogwarts have been played, with saving and loading, on an M1
+Pro. A 97-minute scripted session (one save, one room, about the same path, 60 fps) ran without a fault and with flat memory.
+The game has **not been played from start to finish**.
 
-**Status:** version 0.1.2. Played from the logos and the intro movie through New Game, the Hogwarts Express (the corridor, the
-luggage car, the Flipendo tutorial, the dementor) and into Hogwarts (the Gryffindor dormitory and common room, the sixth floor,
-the library, the Defence Against the Dark Arts classroom, the Marauder's Map challenge), at 30 and 60 fps at 3x and 4x on an
-M1 Pro, with sound. Saving and loading work.
-
-- It is an experiment, worked on when time allows; it is **not actively supported**.
-- The rest of the school year has not been played on the Mac yet. If something breaks, the log (Settings > Advanced > Logs)
-  says where; please attach it to an issue.
-- **Known issues of the 0.2.0 work:**
-  - **It feels less smooth and slower to react than Chamber of Secrets or Sorcerer's Stone**, also at a steady 30 fps. This game
-    runs at 30 fps, as on the Xbox; those run at 60. The delay from the pad to the picture is being looked into.
-  - **60 fps (Tweaks) is experimental and changes the game;** it is off by default and not fully checked.
-  - **Loading screens** run at 20 pictures a second by the game's own design. **Skipping a cutscene** plays the
-    rest of it about seven times as fast, at about 27 pictures a second.
-  - **Picture 16:9 and Screen are experimental:** the game itself knows only 4:3, so the parts at the left and right are drawn by the
-    port. Doors, chests and characters there are drawn too; a character's head can turn a little as it comes in from the side.
-    4:3 is not affected.
 - Apple Silicon and **macOS 15 or newer** only, and only the **Xbox USA disc** (the PAL edition is not supported).
+
+## New in 0.2.0
+
+- A new installer app: it checks your disc image, and can stop, rebuild or remove.
+- The shared settings menu of this series, with Resolution Scale up to 8x, an FPS counter and a key list.
+- Picture 16:9 and Screen (experimental): more of the world at the sides; menus, HUD and movies stay in the middle.
+- A 60 fps row in Tweaks (experimental, off).
+- Skip Cutscenes works another way: the scene plays all its steps as fast as your Mac can. It is off by default now.
+- Opening the settings menu in play pauses the game with its own pause menu.
+- The game's clock is locked to the pictures (step lock), so it does not jump during loads.
+- A delay before each picture reached the screen no longer grows while you play.
+
+All changes: [CHANGELOG.md](CHANGELOG.md).
+
+## Upgrading from 0.1.x
+
+Open the new installer and choose **Rebuild**. It does not ask for the disc again.
+
+- Your saved games move from `game/UDATA` to `saves/xboxrecomp/UDATA`. Nothing already there is overwritten.
+- Settings you had changed are carried over where this version has them. The old file stays as `player/settings-0.1.ini`.
+- **Not carried over** (the install log names each): Resolution Scale 1.5x, the Fill picture, 60 fps, Bloom with ambient
+  occlusion, a vibration strength other than on or off, and Skip Cutscenes "on".
+- **Changed defaults:** Skip Cutscenes and Effects (bloom) are off now. **Enter** is only the A button; **P** is Start.
+
+This was tried with the real installer on a copy of a 0.1.2 install: the save files were identical afterwards. Loading such a
+moved save in the new game has not been tested.
 
 How it was made, step by step: [docs/PORTING.md](docs/PORTING.md). Changes per version: [CHANGELOG.md](CHANGELOG.md).
 
@@ -61,7 +57,8 @@ How it was made, step by step: [docs/PORTING.md](docs/PORTING.md). Changes per v
 You need an **Apple Silicon Mac with macOS 15 or newer** and your own disc image (ISO) of the **USA Xbox release** of
 *Harry Potter and the Prisoner of Azkaban*. Nothing of the game is included: the installer builds it on your Mac from your disc.
 
-1. Download `Harry-Potter-Prisoner-of-Azkaban-<version>.dmg` from [Releases](https://github.com/sanyokkua/hp3-poa-xbox-port/releases) (or build it with `tools/make_dmg.sh`, see below), open it.
+1. Download `Harry-Potter-Prisoner-of-Azkaban-<version>.dmg` from [Releases](https://github.com/sanyokkua/hp3-poa-xbox-port/releases) and open it. 0.2.0 is not released yet: the DMG
+   there is an older version, so build 0.2.0 yourself with `tools/make_dmg.sh` (see below).
    **Harry Potter Prisoner of Azkaban Installer** runs right from the disk image: copying it to Applications is not
    needed. It is not a launcher: once the game is installed you can delete it; open it from the DMG again to update or
    remove the game.
@@ -69,19 +66,21 @@ You need an **Apple Silicon Mac with macOS 15 or newer** and your own disc image
    Trash), go to **System Settings > Privacy & Security**, scroll to the message about it, click **Open Anyway** and confirm.
 3. **Apple's Command Line Tools.** The game is compiled with them. If they aren't installed, macOS offers to install them: click
    Install, and the installer goes on by itself when they are there.
-4. **Choose your disc image.** The installer copies the game's files (about 1.9 GB) into
-   `~/Library/Application Support/Harry Potter Prisoner of Azkaban`, checks that it is the USA disc, translates the game's program
-   to C and compiles it. On an M1 Pro that took 3 min 13 s, once. A window shows how far it is.
-5. **Harry Potter Prisoner of Azkaban** is put in Applications (in `~/Applications` when Applications isn't writable) and opens.
-   Play it from there. You can delete the disc image and the installer afterwards; opening the installer again offers Play or
-   Rebuild.
+4. **Drop your disc image** on the window, or click Choose. The installer checks that it is the USA disc, copies the game's
+   files (about 1.9 GB) into `~/Library/Application Support/Harry Potter Prisoner of Azkaban`, translates the game's program
+   to C and compiles it. It takes a few minutes, once (version 0.1.0 took 3 min 13 s on an M1 Pro; 0.2.0
+   has not been timed). A window shows how far it is.
+5. **Harry Potter Prisoner of Azkaban** is put in Applications (in `~/Applications` when Applications isn't writable).
+   Play it from there. You can delete the disc image afterwards. Opening the installer again offers **Rebuild** (keeps your
+   saves and settings), **Remove** (keeps them unless you tick the box) and **Show info**.
 
 ### Controls
 
-**A controller** works as on the Xbox: anything macOS knows (Xbox, PlayStation, MFi); the game's rumble is passed to it. Connect it before or while
-the game runs. The sticks have a small dead zone, so a pad that rests a little off centre doesn't move Harry or the camera.
+**A controller** works as on the Xbox: anything macOS knows (Xbox, PlayStation, MFi); the game's rumble is passed to it.
+Connect it before or while the game runs. The sticks go to the game as the pad reports them; the game has its own dead zone.
 
-**The keyboard** drives the game when no controller is connected (Settings > Input can make it always or never):
+**The keyboard** drives the game when no controller is connected (Controls > Keyboard as Controller can make it always or
+never):
 
 | Key | Xbox controller | In the game |
 |---|---|---|
@@ -91,7 +90,7 @@ the game runs. The sticks have a small dead zone, so a pad that rests a little o
 | Esc, Backspace | B | back, swap character |
 | Left Shift / F | X / Y | spells |
 | X / Z | right / left trigger | aim / call your friends |
-| Q / E | White / Black | |
+| Q / E | White / Black | not checked yet |
 | P | Start | passes the title screen, pause |
 | Tab | Back | inventory, map, tasks |
 | I J K L | right stick | the camera |
@@ -102,56 +101,77 @@ clicks are L3 / R3. A press shorter than one of the game's frames is still seen 
 
 ### The settings menu
 
-| | Controller | Keyboard and mouse |
-|---|---|---|
-| Open and close | **Back + Start** together | **F1** (on a MacBook **fn+F1**, unless the F-keys are set as standard keys) or **Cmd+,** |
-| Choose a setting | D-pad or left stick up/down | arrows up/down, or the mouse |
-| Change it | D-pad or left stick left/right, **A** | arrows left/right, Enter, or click the arrows |
-| Change page | **LB / RB** | Q / E, Tab |
-| Close | **B** | Esc |
+Open it with **Back + Start** together on a controller, or **F1** (on a MacBook **fn+F1**, unless the F-keys are set as standard
+keys) or **Cmd+,**. While the menu is open the game gets no input. In play, opening it also opens the game's own pause menu;
+closing the settings leaves that pause menu up. The menu has the pages Graphics, Sound, Controls, Tweaks and Other. Under the
+list, the chosen setting says what it does, what you will see and what to watch out for. Every setting applies at once, except
+Skip Logo Movies.
 
-While the menu is open the game gets no input. Under the list, the chosen setting says what it does, **where** you will see it
-and, after a change, whether it was applied at once or needs a restart. At the bottom: **Reset page**, **Close** and **Quit Game**.
-
-| Page | Setting | Choices | Applies |
+| Page | Setting | Choices (default in bold) | What it does |
 |---|---|---|---|
-| Display | Display | Window, Full Screen (default) | at once (F11 also switches it, for this run) |
-| | Resolution Scale | 1x (640 x 480), 1.5x, 2x, 3x (default), 4x | at once |
-| | Picture | Fit (4:3, bars at the sides, default), Fill (stretched over the window) | after a restart |
-| | Frame Rate | Original (30 fps, the console's, default), 60 fps (the game clock follows real time, cutscenes keep their pace) | after a restart |
-| Graphics | Anti-Aliasing | On (FXAA, default), Off | at once |
-| | Anisotropic Filtering | Off-16x (16x default): textures with mipmaps seen at an angle; little change at 2x scale and above | at once |
-| | Effects | Bloom (default), Bloom + Ambient Occlusion, Off | at once |
-| | Gamma | Original (default), Modern (brighter), Warm | at once |
-| Audio | Master Volume | 0-100% (100% default) | at once |
-| Input | Vibration | Off, 10-100% (100% default) | at once |
-| | Keyboard as Controller | Without a controller (default), Always, Off | after a restart |
-| Tweaks | Skip Logo Movies | Off (default), On: no EA and Warner Bros. logos at the start | at the next start |
-| | 60 fps | Off (default), On: experimental, changes the game: each step is half as long, movement differs slightly from the Xbox | at once |
-| | Skip Cutscenes | On (default), Off: press **Start** or **Back** in a cutscene to skip it. The few the game lets you skip end at once; the others play to their own end about six times as fast, silent, so whatever the cutscene sets up is set up and the story goes on. The levels' scripted scenes (with the black bars) too | at once |
-| Advanced | Performance Overlay | frames per second and the slowest frame, top left | at once (also **Cmd+Option+F**) |
-| | Logs | opens the logs folder in Finder | |
+| Graphics | Display mode | Window, **Full Screen** | window or whole screen (F11 also switches, for this run) |
+| | Resolution Scale | 1x (640 x 480) to 8x; **the best step for your display, at most 3x** (2x if the display is unknown) | draws the game at a multiple of the Xbox's size; higher steps cost graphics power |
+| | Picture | **4:3**, 16:9, Screen | 4:3 is the Xbox's own. 16:9 and Screen (your display's shape, up to 16:9) show more at the sides; **experimental** |
+| | Show FPS | **Off**, On | pictures a second and the slowest one, in a corner (Cmd+Option+F) |
+| | FPS Corner | **Top left**, Top right, Bottom left, Bottom right | where those numbers are |
+| | FPS Size | Small, **Medium**, Large | how big they are |
+| | Anti-Aliasing | Off, **On** | smooths jagged edges |
+| | Anisotropic Filtering | Off, 2x, 4x, 8x, **16x** | sharper textures seen at a slant |
+| | Gamma | **Original**, Modern, Warm | Original is the game's own screen curve; Modern is brighter, Warm yellower |
+| | Effects | **Off**, Bloom | a soft glow round bright things |
+| Sound | Master Volume | 0% to **100%** | the whole game's loudness |
+| Controls | Vibration | Off, **On** | the pad's rumble |
+| | Keyboard as Controller | Off, **Without a controller**, Always | when the keyboard plays the game |
+| Tweaks | Skip Logo Movies | **Off**, On | no EA and Warner Bros. logos at the start (restart the game) |
+| | Skip Cutscenes | **Off**, On | press **Start** or **Back** during a story scene: it plays silently and much faster to its own end. Each scene needs its own press |
+| | 60 fps | **Off**, On | 60 pictures a second instead of 30; **experimental, changes the game** |
 
-The game's own sliders for music, speech and effects are in its **Options**.
+The Controls page also shows the pad and key list. The Other page opens the game files, saves and logs folders, shows About,
+resets all settings and has **Exit Game**. The game's own sliders for music, speech and effects are in its **Options**. What is
+proven for each row: [docs/settings-audit.md](docs/settings-audit.md).
 
 ### Saving and quitting
 
-The game saves the way it always did: **Save Game** in the pause menu (Start), into one of its slots, **Load Game** on the title loads it (saving is off on the train, as on the console). To quit, use **Quit Game** in the settings menu (it asks first), **Cmd+Q**, or close the
+The game saves the way it always did: **Save Game** in the pause menu (Start), into one of its slots, **Load Game** on the title loads it (saving is off on the train, as on the console). To quit, use **Exit Game** in the settings menu (it asks first), **Cmd+Q**, or close the
 window. Progress since your last save in the game is lost, as when an Xbox is switched off.
 
 ### Your files
 
-Everything is in `~/Library/Application Support/Harry Potter Prisoner of Azkaban/`:
+Everything is in `~/Library/Application Support/Harry Potter Prisoner of Azkaban/` (`game/`, `saves/` and `logs/` can be
+elsewhere if you changed them at install):
 
 | Folder | What |
 |---|---|
-| `game/` | the disc's files, and the game's saves |
+| `game/` | the disc's files |
+| `saves/` | the game's saves (`xboxrecomp/UDATA/`) and the Xbox hard disk the runtime models |
 | `player/` | `settings.ini` (the settings menu) |
-| `saves/`, `cache/` | the runtime's |
-| `logs/` | `hppoa.log` (the last five runs) and `install.log` |
-| `build/` | the translated game and its compiled objects (made by the installer) |
+| `cache/` | the runtime's caches |
+| `logs/` | `hppoa.log` (the last five runs) and the installer's logs |
 
-To remove the game, delete **Harry Potter Prisoner of Azkaban** from Applications and this folder.
+To remove the game, open the installer and choose **Remove**.
+
+## Known issues and limits
+
+- **The later parts of the school year are untested.** The game has not been played from start to finish.
+- **Smoothness at 30 fps.** The game runs at 30 fps, as on the Xbox. It can feel less smooth and slower to react than Chamber
+  of Secrets or Sorcerer's Stone, which run at 60. One cause (a delay before each picture that grew during play) is fixed. The
+  whole delay from pad to screen has not been measured.
+- **16:9 and Screen are experimental.** The game knows only 4:3, so the port draws the left and right parts. Doors, props and
+  people are now drawn there. A person's head, and probably the eyes, can turn a little as the person comes in from the side.
+  The owl, Peeves and a Carpe Retractum target at the sides were not seen in any test. 4:3 is not affected.
+- **60 fps is experimental and off by default**, because it changes the game's step: each step is half as long, so movement
+  differs slightly from the Xbox. Nothing was found broken in walking, spells, the ledge, the glide, climbing, loading, scenes
+  or a 97-minute session. **Not tested:** the Carpe Retractum pull, lip sync by ear, and collisions compared side by side. At
+  60, loading takes about half the game time. From 4x Resolution Scale up, some pictures take too long for 60 (M1 Pro).
+- **Skip Cutscenes needs a press** of Start or Back during a scene; turning it on alone skips nothing. A skipped scene is not
+  cut off: a long one still takes a few seconds, at about 27 pictures a second in heavy scenes.
+- **Loading screens** run at 20 pictures a second by the game's own design.
+- **Short pauses** can happen the first time an effect is drawn (the Mac builds its shader), more in the first run.
+- A bright flash on characters' clothes and faces was seen for a few pictures after one camera change in the dining car. It is
+  probably the game's own lighting; not proven.
+- **Only the USA Xbox disc.**
+
+If something breaks, the log (Other > Logs) says where; please attach it to an issue.
 
 ## Screenshots
 
@@ -161,10 +181,10 @@ To remove the game, delete **Harry Potter Prisoner of Azkaban** from Application
 | The main menu | A cutscene on the Hogwarts Express, with subtitles |
 | ![The train corridor](docs/screenshots/train-corridor.webp) | ![The sixth floor](docs/screenshots/sixth-floor.webp) |
 | Free play in the train corridor | Hogwarts: the sixth floor, Ron and Harry |
-| ![The library](docs/screenshots/library.webp) | ![The settings menu, Tweaks page](docs/screenshots/settings-tweaks.webp) |
-| The library | The settings menu: Tweaks |
+| ![The library](docs/screenshots/library.webp) | |
+| The library | |
 
-Taken on an M1 Pro at 3x, from scripted runs; the game's 4:3 picture as Picture: Fit shows it.
+Taken with version 0.1.x on an M1 Pro at 3x, from scripted runs; the 4:3 picture.
 
 ## How it works
 
@@ -181,12 +201,13 @@ graphics chip. A Mac has none of these, so:
   renderer learned fog, the chip's video overlay and details of the XDK the NFS games never used; for this one, the console's
   per-pixel depth clamp and near-plane cull, the fixed-function path for inline vertices (the shadow fade mask, the lock-on
   ring), and generated reflection texture coordinates.
+- **The game clock (step lock):** the game's time moves with the pictures it shows, two NTSC vblanks each, so loads and a
+  busy Mac do not make it jump.
 - **Sound:** the Xbox's audio chip is emulated (code from the xemu emulator) and played through SDL. The movies are the game's
   own `.mad` files, decoded by EA's own player in the game, on the CPU.
-- **Hand-written parts:** some functions are replaced by hand (`engine/src/recomp_manual.c`): the XDK's glue (found by byte
-  signatures against NFS Underground 2, which has the same XDK 5849), the controller (after HP-PS-Xbox-Recomp, with HP-POA's
-  addresses), the game clock for 60 fps, the logo skip, the cutscene fast-forward and the text-field fix. The list with
-  addresses is in [docs/hp-poa-hooks.md](docs/hp-poa-hooks.md).
+- **Hand-written parts:** some functions are wrapped or replaced by hand in `games/hppoa/` (`hooks.c`, `clock.c`, `view.c`,
+  `pause.c`, `tweaks.c`, `apt_text.c`): the step lock, the wide picture, the pause, the logo and cutscene skips and a text
+  fix.
 
 ## Architecture
 
@@ -194,7 +215,7 @@ graphics chip. A Mac has none of these, so:
 
 ```mermaid
 flowchart LR
-    ISO["your disc image<br/>(Xbox, USA)"] -->|"import, section check"| GAME["the disc's files<br/>Application Support"]
+    ISO["your disc image<br/>(Xbox, USA)"] -->|"disc check, copy"| GAME["the disc's files<br/>Application Support"]
     GAME -->|"default.xbe"| LIFT["xboxrecomp's translator<br/>(Python + Capstone)"]
     LIFT --> C["the game's code as C"]
     C --> CLANG["clang<br/>(Command Line Tools)"]
@@ -206,13 +227,13 @@ flowchart LR
 
 ```mermaid
 flowchart TB
-    subgraph mac["Mac host (engine/src/apple, engine/src/overlay)"]
+    subgraph mac["Mac host (engine/src/apple, overlay/)"]
         EV["main thread: window, keyboard,<br/>controllers (SDL)"]
         MENU["settings menu (Dear ImGui)"]
         PLAYER["player folder, settings.ini"]
     end
     subgraph game["the game (translated to C)"]
-        CODE["the game's functions<br/>+ hand-written overrides"]
+        CODE["the game's functions<br/>+ hand-written hooks (games/hppoa)"]
     end
     subgraph runtime["Xbox runtime (xboxrecomp)"]
         KRN["kernel: threads, files, saves, timers"]
@@ -224,7 +245,7 @@ flowchart TB
     EV -->|"Back+Start, F1"| MENU
     CODE --> KRN
     CODE --> APU --> OUT["SDL sound"]
-    CODE --> PB --> MTL["Metal renderer (nfsu2-ios)<br/>+ effects (NFSU2Deadware)"]
+    CODE --> PB --> MTL["Metal renderer<br/>+ picture effects"]
     MENU -->|"drawn over the frame"| MTL
     MTL --> SCREEN["your screen"]
 ```
@@ -233,11 +254,13 @@ flowchart TB
 
 | Folder | What |
 |---|---|
-| `engine/` | everything the game is built from: the runtime (`xboxrecomp/`), the game's overrides and the Mac host (`src/`), the settings menu (`src/overlay/`), Dear ImGui and the font (`third_party/`) |
-| `installer/`, `mac/` | the installer app and the scripts it runs on the player's Mac (import and disc check, build, icon, app) |
-| `tools/` | for developers: dependencies, release build, boot check, play, the installer kit and DMG, publish check |
-| `tests/` | `dmg_no_game_code.sh`: the DMG holds no game code or data |
-| `docs/` | how the port was made, how `engine/` was put together (`upstream-patches/`), screenshots |
+| `engine/` | shared code: the runtime and translator (`xboxrecomp/`), the Mac host (`src/apple/`), boot, pad and step lock (`src/common/`), the XDK library hooks (`src/xdk/`) |
+| `games/hppoa/` | this game: hooks, step lock, Picture, pause, tweaks, dev tools, settings table, seeds, game facts, upgrade from 0.1.x |
+| `overlay/` | the settings menu (Dear ImGui and the Roboto font) |
+| `installer/`, `mac/` | the installer app and the scripts it runs on your Mac (disc check, copy, build, icon, app) |
+| `tools/` | for developers: dependencies, release build, boot check, play, recording and replay, the DMG, the publish check |
+| `tests/` | the DMG holds no game code or data; the shared code names no game; tests of the scripts |
+| `docs/` | how the port was made, the settings audit, screenshots |
 
 Everything the port is built from is in this repository; nothing is downloaded at build time but SDL's pinned source and
 Capstone (pip). The repository and the DMG hold no game files and no translated code.
@@ -247,60 +270,69 @@ Capstone (pip). The repository and the DMG hold no game files and no translated 
 ```sh
 brew install cmake ninja
 python3 -m venv .venv && .venv/bin/pip install 'capstone<6'
-python3 mac/import_disc.py <your .iso> game/extracted   # your disc's files, checked
-tools/build_deps.sh                   # SDL3 + sdl2-compat for macOS 15+ -> build/deps
-tools/build_release.sh                # translate (engine/gen) + build -> build/release/hppoa (CMake target hppoa_recomp)
-tools/smoke.sh                        # boot check: 75 s, START presses, the settings menu, the last frame not black
-tools/play_dev.sh                     # play this build in a window, the log in the terminal (own HOME in build/play)
-tools/make_dmg.sh                     # the installer DMG, checked by tests/dmg_no_game_code.sh
+python3 mac/copy_disc.py --game hppoa <your .iso> game/hppoa   # the disc's files
+tools/build_deps.sh                   # SDL3 + sdl2-compat -> build/deps
+GAME_XBE=game/hppoa/default.xbe tools/build_release.sh hppoa   # translate and build -> build/release/hppoa
+RECOMP_NO_DIALOG=1 tools/smoke.sh hppoa 75   # boot check with frame dumps
+tools/play.sh hppoa                   # play this build (its own player folder)
+tools/make_dmg.sh <your .iso>         # the installer DMG, checked by tests/dmg_no_game_code.sh
+ctest --test-dir build/release/hppoa  # unit tests
+installer/test.sh                     # the installer's tests
 ```
 
-The runtime's environment variables keep their `NFSU2_` names (the engine is the NFS Underground 2 port's); the game's and the
-installer's are `HPPOA_`.
+Check the options at the top of each script. Developer switches and working rules: [AGENTS.md](AGENTS.md) and
+[docs/PORTING.md](docs/PORTING.md). The installer without a window: `HPPOA_NO_UI=1` with `HPPOA_IMPORT_ISO=<image>` and
+`HPPOA_INSTALL_DIR=<folder>`. Disc check: `python3 mac/xbe_check.py <default.xbe>`.
 
-**Diagnostics.** Environment variables: `NFSU2_GAME_DIR=<folder>` (the game's files; no player folder then),
-`HPPOA_SKIP_LOGOS=1`, `HPPOA_SKIP_CUTSCENES=0`, `HPPOA_FPS=60`, `HPPOA_CUTSCENE_FF=0` (Skip Cutscenes ends only skippable
-ones), `HPPOA_APT_TEXT_FIT=0`, `HPPOA_PAD_LOG=1` (every controller change), `HPPOA_CLOCK_LOG=1`, `HPPOA_CUTSCENE_LOG=1`,
-`HPPOA_START_CHAPTER=<chapter>[:<room>]`, the renderer switches of each fix (`RECOMP_MTL_ZCLAMP_PIXEL=0`, `RECOMP_MTL_ZCULL=0`,
-`RECOMP_MTL_ZSLOPE=0`, `RECOMP_SKIN_LAYER=1`, ...: [CHANGELOG.md](CHANGELOG.md)), `RECOMP_IRQ_LOG`, `RECOMP_EVT_TRACE`,
-`RECOMP_VS_DUMP=<dir>` (vertex programs), `RECOMP_DL_CONST=1|2`, `RECOMP_MTL_NODEPTH`, `RECOMP_MTL_NOATEST`, `RECOMP_SPLIT_WHO`,
-`RECOMP_VPOFF_LOG`, `RECOMP_PAD_SCRIPT="<ms>:<buttons or stick>:<ms>,..."` (scripted input, sticks too: `lsu`, `rsr`, ...),
-`NFSU2_SMOKE_SECONDS=<n>`, `NFSU2_OVERLAY_SCRIPT="<s>:open,<s>:next,<s>:shot,..."` with `NFSU2_OVERLAY_SHOT=<prefix>` (scripted
-menu steps and screenshots). Dev scripts and the other switches: docs/PORTING.md. The installer: `HPPOA_IMPORT_ISO=<iso>`, `HPPOA_INSTALL_DIR=<folder>`, `HPPOA_NO_UI=1`,
-`HPPOA_BUILD_JOBS=<n>`. Disc check: `python3 mac/xbe_check.py <default.xbe>`.
+## Documentation
+
+| Document | What |
+|---|---|
+| [CHANGELOG.md](CHANGELOG.md) | changes per version |
+| [docs/PORTING.md](docs/PORTING.md) | how the port was made: each problem, its cause, the fix and the evidence |
+| [docs/settings-audit.md](docs/settings-audit.md) | what each setting changes and what is proven |
+| [AGENTS.md](AGENTS.md) | for developers and coding agents |
 
 ## Thanks
 
-To everyone whose work this is built on:
+This port is built on other people's work. Its shared engine, settings menu and installer are those of the
+[Sorcerer's Stone port](https://github.com/sanyokkua/hp1-xbox-port). Up to 0.1.2 it ran on the engine of the
+[Chamber of Secrets port](https://github.com/sanyokkua/hpcos-xbox-port), which came from the
+[NFS Underground 2 port](https://github.com/sanyokkua/nfsu2-xbox-port).
 
 | Project | Author | What it gives this port | License |
 |---|---|---|---|
 | [xboxrecomp](https://github.com/sp00nznet/xboxrecomp) | sp00nz | the Xbox translator and runtime | MIT |
-| [HP-POA-Xbox-Recomp](https://github.com/MiddleDucky/HP-POA-Xbox-Recomp) | MiddleDucky | this game's facts (seeds, the XInput functions, the clock and cutscene fixes for 60 fps, the movie player, the second skin pass); read as a reference | MIT |
-| [HP3-Recompiled](https://github.com/Barthes-Recompiled/HP3-Recompiled) | Barthes-Recompiled | the same game's bring-up notes, region data, seeds, the 60 fps clock floor and the NTSC region; read as a reference | MIT |
-| [HP-COS-Xbox-Recomp](https://github.com/MiddleDucky/HP-COS-Xbox-Recomp), [HP2-Recompiled](https://github.com/Barthes-Recompiled/HP2-Recompiled) | MiddleDucky, Barthes-Recompiled | runtime fixes inherited from the Chamber of Secrets port (controller range, movie layer, seam fix, fast-forward hooks) | MIT |
-| [HP-PS-Xbox-Recomp](https://github.com/MiddleDucky/HP-PS-Xbox-Recomp) | MiddleDucky | the direct design of the controller (inherited) | MIT |
-| [nfsu2-sw](https://github.com/antoxa2584x/nfsu2-sw) | antoxa2584x (Anton Artemov) | the engine around xboxrecomp: lifter fixes, kernel and D3D glue | no license file; used here with credit, under this project's GPL-3.0-or-later |
-| [nfsu2-ios](https://github.com/myUdav4iik/nfsu2-ios) | myUdav4iik | the Apple host and the Metal renderer | no license file; as above |
-| [xemu](https://github.com/xemu-project/xemu) | xemu team | the audio chip and graphics parts in xboxrecomp | LGPL-2.1-or-later |
-| [NFSU2Deadware](https://github.com/LeoDeadware/NFSU2Deadware) | LeoDeadware | the Mac engine patches (resolution, effects, pacing, mip chains), the installer's idea, kit, import and icon | MIT |
-| [reUndr-ps5](https://github.com/bystritskiy/reUndr-ps5) | bystritskiy | the idea of the disc check by the executable's section digests | MIT |
-| [SpeedBreaker](https://github.com/SpeedBreakerProject) | project(u) | the idea and the style of these Mac ports, the settings menu's design | GPL-3.0 |
+| [HP-POA-Xbox-Recomp](https://github.com/MiddleDucky/HP-POA-Xbox-Recomp) | MiddleDucky | facts about this very game (hidden functions, the clock and cutscenes at 60 fps, the movie player, the second skin pass) | MIT |
+| [HP3-Recompiled](https://github.com/Barthes-Recompiled/HP3-Recompiled) | Barthes-Recompiled | facts about this very game (bring-up notes, region data, hidden functions, the clock) | MIT |
+| [nfsu1-sw](https://github.com/antoxa2584x/nfsu1-sw) | antoxa2584x (Anton Artemov) | how an Xbox game is translated, and the lifter and runtime fixes that remain in the shared engine | no license file; used with credit under this project's GPL-3.0-or-later |
+| [nfsu2-ios](https://github.com/myUdav4iik/nfsu2-ios) | myUdav4iik | generic engine changes, as far as they remain. Up to 0.1.2 this port ran on its Apple host and Metal renderer | no license file; as above |
+| [nfsu1-android](https://github.com/cherepavel/nfsu1-android) | cherepavel | ideas behind runtime fixes in the shared engine | GPL-3.0-or-later |
+| [HP-COS-Xbox-Recomp](https://github.com/MiddleDucky/HP-COS-Xbox-Recomp), [HP2-Recompiled](https://github.com/Barthes-Recompiled/HP2-Recompiled) | MiddleDucky, Barthes-Recompiled | runtime fixes that came with the Chamber of Secrets port in 0.1.x | MIT |
+| [HP-PS-Xbox-Recomp](https://github.com/MiddleDucky/HP-PS-Xbox-Recomp) | MiddleDucky | the controller design used in 0.1.x | MIT |
+| [xemu](https://github.com/xemu-project/xemu) | xemu team | the audio chip in xboxrecomp | LGPL-2.1-or-later |
+| [NFSU2Deadware](https://github.com/LeoDeadware/NFSU2Deadware) | LeoDeadware | the Mac engine patches and tools behind 0.1.x | MIT |
+| [reUndr-ps5](https://github.com/bystritskiy/reUndr-ps5) | bystritskiy | the idea of the disc check by section digests | MIT |
+| [SpeedBreaker](https://github.com/SpeedBreakerProject) | project(u) | the idea and style of these Mac ports, the settings menu's design | GPL-3.0 |
 | [Dear ImGui](https://github.com/ocornut/imgui) | Omar Cornut | draws the settings menu | MIT |
 | [Roboto](https://fonts.google.com/specimen/Roboto) | Google | the settings menu's font | Apache-2.0 |
 | [Capstone](https://github.com/capstone-engine/capstone) | Capstone team | reads the x86 code for the translator | BSD-3-Clause |
 | [SDL](https://github.com/libsdl-org/SDL), [sdl2-compat](https://github.com/libsdl-org/sdl2-compat) | SDL team | window, input, controllers, sound | Zlib |
 
-The license texts are in [LICENSES/](LICENSES/) and in the installer (`Contents/Resources/kit/licenses/`); details in
+Other ports in this series: [Sorcerer's Stone](https://github.com/sanyokkua/hp1-xbox-port),
+[Chamber of Secrets](https://github.com/sanyokkua/hpcos-xbox-port), [NFS Underground](https://github.com/sanyokkua/nfsu-xbox-port),
+[NFS Underground 2](https://github.com/sanyokkua/nfsu2-xbox-port), [NFS Hot Pursuit 2](https://github.com/sanyokkua/nfs-hp2-ps2-port).
+
+The license texts are in [LICENSES/](LICENSES/) and in the installer; details in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## License
 
-GPL-3.0-or-later ([LICENSE](LICENSE), [NOTICE](NOTICE)). The files of nfsu2-sw and nfsu2-ios keep their authorship; how
-`engine/` was made from them is in [docs/upstream-patches/](docs/upstream-patches/), and later changes are in this repository's
-history. **If you reuse this code, keep the credit to those projects and their links**, as we do. The MIT code of HP-POA-Xbox-Recomp, HP3-Recompiled, HP-COS-Xbox-Recomp, HP2-Recompiled, HP-PS-Xbox-Recomp and
-NFSU2Deadware stays under the MIT License, xboxrecomp's xemu parts under the LGPL-2.1 (the installer links them on your
-Mac, so they can be relinked with your own versions).
+GPL-3.0-or-later as a whole ([LICENSE](LICENSE), [NOTICE](NOTICE)). The installer, the settings menu, `games/hppoa/` and the
+parts of `engine/` written for this project (named in [NOTICE](NOTICE)) are MIT. The files of nfsu1-sw and nfsu2-ios that remain
+keep their authorship and have no license file upstream. **If you reuse this code, keep the credit to those projects and their
+links.** xboxrecomp's xemu parts stay under the LGPL-2.1: the installer links them on your Mac, so they can be relinked with
+your own versions.
 
 ## Legal notice
 
