@@ -34,6 +34,7 @@ The game has **not been played from start to finish**.
 - Opening the settings menu in play pauses the game with its own pause menu.
 - The game's clock is locked to the pictures (step lock), so it does not jump during loads.
 - A delay before each picture reached the screen no longer grows while you play.
+- A guard against one crash in the sound decoder (see Known issues).
 
 All changes: [CHANGELOG.md](CHANGELOG.md).
 
@@ -118,7 +119,7 @@ Skip Logo Movies.
 | | Anti-Aliasing | Off, **On** | smooths jagged edges |
 | | Anisotropic Filtering | Off, 2x, 4x, 8x, **16x** | sharper textures seen at a slant |
 | | Gamma | **Original**, Modern, Warm | Original is the game's own screen curve; Modern is brighter, Warm yellower |
-| | Effects | **Off**, Bloom | a soft glow round bright things |
+| | Effects | **Off**, Bloom | an extra soft glow on top of the game's own; next to nothing was seen of it in the places checked |
 | Sound | Master Volume | 0% to **100%** | the whole game's loudness |
 | Controls | Vibration | Off, **On** | the pad's rumble |
 | | Keyboard as Controller | Off, **Without a controller**, Always | when the keyboard plays the game |
@@ -152,6 +153,10 @@ To remove the game, open the installer and choose **Remove**.
 
 ## Known issues and limits
 
+- **One crash is not explained.** On 2026-12-23 the game closed by itself once, while a scene in a level load was starting: the
+  sound decoder was about to read at an address outside memory. The cause is not proven. The game now plays that piece of sound
+  as silence and writes a line that starts with `[sound]` to the log. If you find one in `hppoa.log`, please attach the log to an
+  issue.
 - **The later parts of the school year are untested.** The game has not been played from start to finish.
 - **Smoothness at 30 fps.** The game runs at 30 fps, as on the Xbox. It can feel less smooth and slower to react than Chamber
   of Secrets or Sorcerer's Stone, which run at 60. One cause (a delay before each picture that grew during play) is fixed. The
@@ -206,8 +211,8 @@ graphics chip. A Mac has none of these, so:
 - **Sound:** the Xbox's audio chip is emulated (code from the xemu emulator) and played through SDL. The movies are the game's
   own `.mad` files, decoded by EA's own player in the game, on the CPU.
 - **Hand-written parts:** some functions are wrapped or replaced by hand in `games/hppoa/` (`hooks.c`, `clock.c`, `view.c`,
-  `pause.c`, `tweaks.c`, `apt_text.c`): the step lock, the wide picture, the pause, the logo and cutscene skips and a text
-  fix.
+  `pause.c`, `tweaks.c`, `apt_text.c`, `sound_guard.c`): the step lock, the wide picture, the pause, the logo and cutscene
+  skips, a text fix and the sound guard.
 
 ## Architecture
 

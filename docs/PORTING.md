@@ -46,6 +46,11 @@ the game's own XAPI code over the runtime's USB pad model.
 - **Head turn.** The game turns a character's head bone (0x212610, bone 18) after the pose, only for characters the 4:3 view
   saw. It is left out at the sides, because the same call advances the character's own angles. Two bones under the head (probably
   the eyes) differ too; what moves them was not found. So a head can turn a little as a person comes into the 4:3 view.
+- **No other thread in between.** Up to build 5289379 other guest threads ran while the temporary pose was in the bones, and the
+  bone table was not checked: with a stale table the old bytes would go back over memory that was in use again. Now no other
+  guest thread runs in the pose, the game's own values are back around D3D's two waits (0x26C360, 0x26C540), and only bones that
+  name the object and their place in the table are read or written. Before: over 458,000 switches inside a pose in one run; now 0.
+  Unit tests: stale bones, a wait, a new table. A stale table was never seen in a run.
 - **Evidence.** Screen against 4:3 on the owner's seeded recording, last build: game time, steps, positions and random numbers
   equal over 11,346 steps. One hashed word of the player object differs in one scene, but it also differs between two 4:3 runs; 16:9 equal over
   11,351 steps on an earlier build. With a turning camera: up to 459 side objects a picture, 20,000 checks, 0 unexpected writes
@@ -78,6 +83,18 @@ the game's own XAPI code over the runtime's USB pad model.
   translated game code): no memory error; the undefined-behaviour reports are shifts into the sign bit and one offset taken from
   a null pointer, all in shared code and harmless. `leaks` on a running game: none. 84,000 pose checks: no unexpected write.
 - Open: a few words of a side object that, as far as found, only its drawing uses are not put back after it is drawn.
+
+### A crash in the sound decoder: cause not proven, guarded (`sound_guard.c`)
+
+- **Symptom.** 2026-12-23, play test of build 5289379 at a wide shape and 60 fps: the game closed as a story scene started. The
+  EA-XA decoder (0x159640, from 0x159740, from the voice loop 0x156990) read at 0xBF363185, which is outside memory.
+- **Known.** The bad address is data: the y of a vertex normal of a mesh in the scene's package, which had just been read. A read
+  pointer spoiled in the middle of a packet gives the same registers as the crash (3 of 6 planted faults). Not the cause, by
+  test: a bad offset in a sound chunk, a voice left on a dead player.
+- **Not known.** What wrote it. The best explanation is the side pose above, which put old bytes back unchecked in that build; it is
+  closed, but a stale bone table was never seen. More than 90 loads of that room did not crash.
+- **Guard, not a fix.** A decode step with an address outside memory plays silence of the same length and logs the voice, the player
+  and the packet (`[sound]`). A good address goes straight to the game's function. `HPPOA_SOUND_GUARD_TEST=<game ms>` tries it.
 
 ### Menu and loading bars at full width (`view.c`)
 
@@ -133,7 +150,9 @@ the game's own XAPI code over the runtime's USB pad model.
   pass-through is on (`game.c`). Off: 5 of 8 pictures orange; on: 8 of 8 normal. What switches the second layer on is an object
   flag (+0x70 bit 4); what sets that flag, the "Malfoy override", is **unknown**. The console's look is unknown.
 - **Slow motion on the train.** A script sets a fixed step of 20 ms for about 11.6 s. The port does not; this is the game's own.
-- **Options "(" glyph.** A text texture narrower than its drawn span repeated its first letter (`apt_text.c`).
+- **Options "(" glyph.** A text texture narrower than its drawn span repeated its first letter (`apt_text.c`). The hook acts at the
+  `_ftol` that returns to 0x1AE3C9 (the height), just before the width is first read. 0.1.x acted at the one that returns to
+  0x1AE31C (the width), as the history below says.
 - **Present delay.** The wait after the vblank only ever grew. It now shrinks again: submit to display p50 41.4 to 24.8 ms.
 - **App Nap.** A hidden window slowed the game to about 40 fps.
 - **Loading screens** show 20 pictures a second by the game's own design.

@@ -24,6 +24,7 @@ Sorcerer's Stone (Warthog) or Chamber of Secrets (Eurocom) ports. Only the platf
 | Upgrade from 0.1.x | Rebuild moves saves and changed settings; proven on a copy of a 0.1.2 install; loading a moved save not tested |
 | Not tested | later chapters; a fresh install from a disc image on this version; the installer window |
 | Not measured | the whole delay from pad to screen |
+| Open crash | one, in a play test on 2026-12-23 (sound decoder, bad read address), cause not proven; `sound_guard.c` is a guard, not the fix. Look for `[sound]` and `is not its own` in logs |
 
 The European disc is refused (not supported).
 
@@ -33,7 +34,7 @@ The European disc is refused (not supported).
   `src/xdk/` XDK library hooks. It names no game (`tests/shared_neutral.sh`).
 - `games/hppoa/`: `game.cmake`, `game.json`, `lift.env`, `seed_functions.json`, `stubcheck.json`, `replay_menu.txt`, `hooks.c`
   (hand-written replacements the lifter reads), `clock.c` (step lock, 60 fps), `view.c` (Picture), `tweaks.c` (logo and cutscene
-  skips), `pause.c`, `apt_text.c`, `options.cpp` (settings rows), `devtools.c`, `hppoa_logic.h` (pure rules), `installer/`
+  skips), `pause.c`, `apt_text.c`, `sound_guard.c`, `options.cpp` (settings rows), `devtools.c`, `hppoa_logic.h` (pure rules), `installer/`
   (upgrade from 0.1.x), `tests/`.
 - `games/common/`, `overlay/`, `installer/`, `mac/`, `tools/`, `tests/`, `docs/`.
 
@@ -54,7 +55,7 @@ The European disc is refused (not supported).
   records a session, `--replay` compares it. A replay is progress only while identical to its recording.
 - Other switches (list in `games/hppoa/devtools.c`, `view.c`, `clock.c`): `HPPOA_START_CHAPTER=<chapter>[:<room>]`,
   `HPPOA_CALL`, `HPPOA_PAD_MENU`, `HPPOA_CUTSCENE_LOG`, `HPPOA_STEPLOCK=0`, `HPPOA_VIEW_LOG`, `HPPOA_VIEW_SIDES`,
-  `HPPOA_POSE_CHECK`, `HPPOA_MOTION_LOG`. `RECOMP_SMOKE_SECONDS` takes 1 to 600 only.
+  `HPPOA_POSE_CHECK`, `HPPOA_MOTION_LOG`, `HPPOA_SOUND_GUARD_TEST`. `RECOMP_SMOKE_SECONDS` takes 1 to 600 only.
 
 ## Working rules
 

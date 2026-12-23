@@ -37,6 +37,14 @@ The port moved to the shared engine, settings menu and installer of the Sorcerer
 - A character's face and clothes (Malfoy on the train) no longer flip between normal and orange.
 - An installed game whose window is hidden keeps its speed.
 - A movie that waits for the TV's even field can no longer stay black.
+- At 16:9 and Screen, a side object's temporary pose is no longer in memory while another part of the game runs, and only bones
+  that still belong to the object are written.
+- Exit Game waits for a save that is still being written. The installer's Remove refuses while the game runs.
+
+### Known crash, guarded
+
+- In one play test the game closed by itself while a scene was starting, because the sound decoder was given a bad address. The
+  cause is not proven. That piece of sound now plays as silence and is written to the log (`[sound]`).
 
 ### Changed
 
