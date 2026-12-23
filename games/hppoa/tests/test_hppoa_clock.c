@@ -5,7 +5,7 @@
  * load tick rule, the 100 Hz counters, the wait-loop polls and the seed values. */
 #include <stdio.h>
 #include <string.h>
-#include "common/steplock_logic.h"
+#include "../../../engine/src/common/steplock_logic.h"
 #include "hppoa_logic.h"
 #define FRAME hppoa_frame_units(0)   /* the game's own frame: two vblanks */
 
