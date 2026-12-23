@@ -21,8 +21,8 @@ Sorcerer's Stone (Warthog) or Chamber of Secrets (Eurocom) ports. Only the platf
 | Picture | 4:3 default. 16:9 and Screen experimental |
 | 60 fps | Tweaks row, off, experimental (changes the game's step) |
 | Tweaks | Skip Logo Movies, Skip Cutscenes, 60 fps |
-| Upgrade from 0.1.x | Rebuild moves saves and changed settings; proven on a copy of a 0.1.2 install; loading a moved save not tested |
-| Not tested | later chapters; a fresh install from a disc image on this version; the installer window |
+| Upgrade from 0.1.x | Rebuild moves saves and changed settings; proven on a copy of a 0.1.2 install; the moved save loads and plays |
+| Not tested | later chapters; the installer window by hand (its steps were run headless from the DMG: install, stop, rebuild, remove, wrong disc, upgrade) |
 | Not measured | the whole delay from pad to screen |
 | Open crash | one, in a play test on 2026-12-23 (sound decoder, bad read address), cause not proven; `sound_guard.c` is a guard, not the fix. Look for `[sound]` and `is not its own` in logs |
 

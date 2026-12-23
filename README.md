@@ -48,8 +48,8 @@ Open the new installer and choose **Rebuild**. It does not ask for the disc agai
   occlusion, a vibration strength other than on or off, and Skip Cutscenes "on".
 - **Changed defaults:** Skip Cutscenes and Effects (bloom) are off now. **Enter** is only the A button; **P** is Start.
 
-This was tried with the real installer on a copy of a 0.1.2 install: the save files were identical afterwards. Loading such a
-moved save in the new game has not been tested.
+This was tried with the real installer on a copy of a 0.1.2 install: the save files were identical afterwards, and
+the moved save loads in the new game.
 
 How it was made, step by step: [docs/PORTING.md](docs/PORTING.md). Changes per version: [CHANGELOG.md](CHANGELOG.md).
 
@@ -69,8 +69,7 @@ You need an **Apple Silicon Mac with macOS 15 or newer** and your own disc image
    Install, and the installer goes on by itself when they are there.
 4. **Drop your disc image** on the window, or click Choose. The installer checks that it is the USA disc, copies the game's
    files (about 1.9 GB) into `~/Library/Application Support/Harry Potter Prisoner of Azkaban`, translates the game's program
-   to C and compiles it. It takes a few minutes, once (version 0.1.0 took 3 min 13 s on an M1 Pro; 0.2.0
-   has not been timed). A window shows how far it is.
+   to C and compiles it. It takes a few minutes, once (about 4 and a half minutes on an M1 Pro). A window shows how far it is.
 5. **Harry Potter Prisoner of Azkaban** is put in Applications (in `~/Applications` when Applications isn't writable).
    Play it from there. You can delete the disc image afterwards. Opening the installer again offers **Rebuild** (keeps your
    saves and settings), **Remove** (keeps them unless you tick the box) and **Show info**.

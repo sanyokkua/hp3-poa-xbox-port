@@ -141,8 +141,11 @@ the game's own XAPI code over the runtime's USB pad model.
   overwritten), changed settings are carried, the old file stays as `settings-0.1.ini`, each dropped value gets a log line. A
   step that fails is done again by the next install.
 - **Evidence.** The real installer from a DMG on a copy of a 0.1.2 install: five save files identical; a forced failure and a
-  retry worked; a wrong disc and an incomplete folder were refused. **Not done:** loading a moved save in the new game, a fresh
-  install from a disc image, the installer's window.
+  retry worked; a wrong disc and an incomplete folder were refused. The moved save
+  loads from the menu and plays (seen in pictures).
+- **Installer cases, 2026-12-23, headless from the 0.2.0 DMG:** fresh install (about 4 min 30 s), stop, wrong disc, Rebuild,
+  Remove with and without the saves; Rebuild and Remove refuse while the game runs and change nothing. **Not done:** the
+  installer's window by hand.
 
 ### Smaller fixes
 
