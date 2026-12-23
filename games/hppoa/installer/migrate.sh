@@ -62,7 +62,11 @@ inside() {
 
 for name in UDATA TDATA; do
   src="$PORT_DATA/$name"; dst="$PORT_SAVES/xboxrecomp/$name"
-  [ -d "$src" ] && [ ! -L "$src" ] || continue
+  if [ -L "$src" ]; then
+    echo "LOG $src is a link: its saves stay where they are. To use them, copy them to $dst."
+    continue
+  fi
+  [ -d "$src" ] || continue
   mkdir -p "$dst" || { echo "LOG Could not make $dst; the saves stay in $src."; failed=1; continue; }
   merge_saves "$src" "$dst"
 done

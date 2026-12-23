@@ -53,7 +53,10 @@ static int skip_logos_on(void)
 void hppoa_movie_started(uint32_t name_va, int started)
 {
     const char *name;
-    if (!skip_logos_on() || !started || name_va < 0x10000u)
+    if (!skip_logos_on() || !started)
+        return;
+    s_logo_live = 0;   /* the movie before is over, stopped by the game or not */
+    if (name_va < 0x10000u)
         return;
     name = (const char *)XBOX_PTR(name_va);
     if (!hppoa_logo_movie(name) || !MEM32(ACTIVE_MAD_PLAYER_SLOT))

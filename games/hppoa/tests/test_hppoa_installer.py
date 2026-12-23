@@ -257,6 +257,15 @@ class Upgrade(unittest.TestCase):
         self.assertEqual(read(os.path.join(self.new, "71370821DB7F", "SaveGame-0")), "slot")
         self.assertIn("Kept", out)
 
+    def test_a_linked_save_folder_is_left_and_named(self):
+        real = os.path.join(self.root, "elsewhere")
+        os.rename(os.path.join(self.root, "game", "UDATA"), real)
+        os.symlink(real, os.path.join(self.root, "game", "UDATA"))
+        saves = tree(real)
+        out = self.finish()
+        self.assertEqual(tree(real), saves)
+        self.assertIn("is a link", out)
+
     def test_a_save_cut_short_on_the_way_is_never_taken_for_the_save(self):
         saves = tree(self.udata)
         fake = os.path.join(self.root, "bin")             # the move to another disk stops half way: a full disk

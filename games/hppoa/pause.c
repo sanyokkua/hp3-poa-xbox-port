@@ -29,9 +29,11 @@
 #define CUTSCENE     0x00365F34u   /* the cutscene manager 0x365EA8's active cutscene (+0x8C) */
 
 static _Atomic int s_wanted;   /* the settings menu is open and no pause was asked for yet */
+static _Atomic int s_open;     /* the settings menu is open */
 
 void overlay_host_pause(int paused)
 {
+    atomic_store(&s_open, paused != 0);
     atomic_store(&s_wanted, paused != 0);
 }
 
@@ -63,6 +65,8 @@ void hppoa_pause_pad(uint32_t state)
             hppoa_pause_begin(&press, now_ms());
         }
     }
+    if (!atomic_load(&s_open) && hppoa_pause_cancel(&press))
+        fprintf(stderr, "[pause] game %u ms: the menu closed again: Start released\n", MEM32(HPPOA_GAME_MS));
     if (press.state == HPPOA_PAUSE_IDLE)
         return;
     was = press.state;

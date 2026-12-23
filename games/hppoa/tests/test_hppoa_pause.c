@@ -51,6 +51,14 @@ int main(void)
         CHECK(!hppoa_pause_due(&wanted, 0));
     }
 
+    /* the menu closed while Start is held: released at once; later it changes nothing */
+    hppoa_pause_begin(&p, 0);
+    CHECK(hppoa_pause_step(&p, 0, 0) == 1);
+    CHECK(hppoa_pause_cancel(&p) && hppoa_pause_step(&p, 50, 0) == 0 && !p.gave_up);
+    hppoa_pause_begin(&p, 0);
+    CHECK(hppoa_pause_step(&p, HPPOA_PAUSE_HOLD_MS, 0) == 0);
+    CHECK(!hppoa_pause_cancel(&p) && p.state == HPPOA_PAUSE_WAIT);
+
     /* idle: nothing pressed */
     p.state = HPPOA_PAUSE_IDLE;
     CHECK(hppoa_pause_step(&p, 5, 0) == 0);

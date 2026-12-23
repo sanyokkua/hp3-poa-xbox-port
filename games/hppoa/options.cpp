@@ -129,20 +129,34 @@ static OverlayRow g_rows[] = {
   ROW_KEYBOARD("Arrows or WASD move Harry and the menus; Enter acts and selects, Esc goes back, Tab opens the inventory. P is Start: it passes the title screen and pauses. The full list is under Controls.")
 };
 
+// The picture's shape the Picture row asks for (RECOMP_SCREEN; Screen follows the display, from 4:3 up to 16:9).
+static void picture_shape(int dw, int dh, int *aw, int *ah) {
+  const char *s = std::getenv("RECOMP_SCREEN");
+  std::string v = s ? s : "4:3";
+  *aw = 16; *ah = 9;
+  if (v == "4:3") { *aw = 4; *ah = 3; }
+  else if (v == "screen" && dw > 0 && dh > 0 && (long)dw * 9 < (long)dh * 16) {
+    bool narrow = (long)dw * 3 <= (long)dh * 4;
+    *aw = narrow ? 4 : dw; *ah = narrow ? 3 : dh;
+  }
+}
+
 // Read every frame (a dynamic row that is always visible): each step's size in its choice, and the chosen step's size
-// and tier and the best step for the display the window is on in "What you will see". Sizes are the 4:3 picture's.
+// and tier and the best step for the display the window is on in "What you will see". Sizes are for the shape
+// the Picture row asks for.
 static int scale_row_update(void) {
   static std::string labels[MAX_SCALE], see;
-  int dw = 0, dh = 0, square = nv2a_vk_square != 0;
+  int dw = 0, dh = 0, aw = 4, ah = 3, square = nv2a_vk_square != 0;
   if (!overlay_host_display_pixels(&dw, &dh)) dw = dh = 0;
+  picture_shape(dw, dh, &aw, &ah);
   for (int s = 1; s <= MAX_SCALE; s++) {
-    labels[s - 1] = scale_choice_label(BASE_W, BASE_H, s, 4, 3, square);
+    labels[s - 1] = scale_choice_label(BASE_W, BASE_H, s, aw, ah, square);
     k_scale_n[s - 1] = labels[s - 1].c_str();
   }
   int scale = nv2a_vk_scale_pct / 100;
   if (scale < 1) scale = 1;
   if (scale > MAX_SCALE) scale = MAX_SCALE;
-  see = scale_help(BASE_W, BASE_H, scale, MAX_SCALE, dw, dh, 4, 3, GAME_SCALE_SMOOTH_MAX, square);
+  see = scale_help(BASE_W, BASE_H, scale, MAX_SCALE, dw, dh, aw, ah, GAME_SCALE_SMOOTH_MAX, square);
   g_rows[ROW_SCALE_AT].see = see.c_str();
   return 1;
 }
@@ -194,9 +208,10 @@ void game_settings_flush(void) { ov::settings_save(); }
 // Resolution Scale starts at the best step for the display the game opens on (GAME_SCALE_SMOOTH_MAX at most), when the player
 // has saved no choice. An unknown display keeps 2x. Reset all goes back to this step too.
 const OverlayRow *overlay_game_rows(int *count) {
-  int dw = 0, dh = 0;
+  int dw = 0, dh = 0, aw = 4, ah = 3;
   if (!overlay_host_display_pixels(&dw, &dh)) dw = dh = 0;
-  g_rows[ROW_SCALE_AT].def = default_scale_choice(BASE_H, MAX_SCALE, 1, dw, dh, 4, 3, GAME_SCALE_SMOOTH_MAX);
+  picture_shape(dw, dh, &aw, &ah);
+  g_rows[ROW_SCALE_AT].def = default_scale_choice(BASE_H, MAX_SCALE, 1, dw, dh, aw, ah, GAME_SCALE_SMOOTH_MAX);
   *count = COUNT(g_rows);
   return g_rows;
 }

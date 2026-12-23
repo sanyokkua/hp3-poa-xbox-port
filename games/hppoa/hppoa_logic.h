@@ -180,6 +180,15 @@ static inline void hppoa_pause_begin(HppoaPausePress *p, unsigned now)
     p->t0 = now;
 }
 
+/* The menu closed while Start is still held for it: released (a press the game has already taken cannot be called back). */
+static inline int hppoa_pause_cancel(HppoaPausePress *p)
+{
+    if (p->state != HPPOA_PAUSE_HOLD)
+        return 0;
+    p->state = HPPOA_PAUSE_IDLE;
+    return 1;
+}
+
 /* One pad poll: 1 = Start is down in this poll. */
 static inline int hppoa_pause_step(HppoaPausePress *p, unsigned now, int paused)
 {
