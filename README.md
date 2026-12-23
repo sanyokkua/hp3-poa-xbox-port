@@ -15,11 +15,12 @@ This port stands on other people's work; see [Thanks](#thanks). The three Harry 
 studios (Warthog, Eurocom, EA UK) and have different engines; only the Xbox platform stack is shared. This one runs on EA UK's
 own engine ("Tb"), not RenderWare.
 
-**Version 0.2.0, not released yet.** Experimental, worked on when time allows; **not actively supported**. You need your own
+**Version 0.2.0** (2026-12-23). Experimental, worked on when time allows; **not actively supported**. You need your own
 disc image; this repository holds no game code or data.
 
 **Status (2026-12-23):** New Game, the Hogwarts Express and into Hogwarts have been played, with saving and loading, on an M1
-Pro. A 97-minute scripted session (one save, one room, about the same path, 60 fps) ran without a fault and with flat memory.
+Pro. The last play test of the final build (27 minutes at 60 fps and Screen, into
+Hogwarts and its first challenge rooms, with many level loads and two saves) found no faults. A 97-minute scripted session (one save, one room, about the same path, 60 fps) ran without a fault and with flat memory.
 The game has **not been played from start to finish**.
 
 - Apple Silicon and **macOS 15 or newer** only, and only the **Xbox USA disc** (the PAL edition is not supported).
@@ -58,8 +59,7 @@ How it was made, step by step: [docs/PORTING.md](docs/PORTING.md). Changes per v
 You need an **Apple Silicon Mac with macOS 15 or newer** and your own disc image (ISO) of the **USA Xbox release** of
 *Harry Potter and the Prisoner of Azkaban*. Nothing of the game is included: the installer builds it on your Mac from your disc.
 
-1. Download `Harry-Potter-Prisoner-of-Azkaban-<version>.dmg` from [Releases](https://github.com/sanyokkua/hp3-poa-xbox-port/releases) and open it. 0.2.0 is not released yet: the DMG
-   there is an older version, so build 0.2.0 yourself with `tools/make_dmg.sh` (see below).
+1. Download `Harry-Potter-Prisoner-of-Azkaban-<version>.dmg` from [Releases](https://github.com/sanyokkua/hp3-poa-xbox-port/releases) and open it.
    **Harry Potter Prisoner of Azkaban Installer** runs right from the disk image: copying it to Applications is not
    needed. It is not a launcher: once the game is installed you can delete it; open it from the DMG again to update or
    remove the game.
@@ -154,7 +154,8 @@ To remove the game, open the installer and choose **Remove**.
 
 - **One crash is not explained.** On 2026-12-23 the game closed by itself once, while a scene in a level load was starting: the
   sound decoder was about to read at an address outside memory. The cause is not proven. The game now plays that piece of sound
-  as silence and writes a line that starts with `[sound]` to the log. If you find one in `hppoa.log`, please attach the log to an
+  as silence and writes a line that starts with `[sound]` to the log. It has not come back since (27 minutes of play).
+  If you find one in `hppoa.log`, please attach the log to an
   issue.
 - **The later parts of the school year are untested.** The game has not been played from start to finish.
 - **Smoothness at 30 fps.** The game runs at 30 fps, as on the Xbox. It can feel less smooth and slower to react than Chamber

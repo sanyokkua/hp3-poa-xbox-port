@@ -1,6 +1,6 @@
 # How the port was made
 
-Two parts. **0.2.0** (not released) comes first: it is the code as it is now. **0.1.x** after it is the history of the first
+Two parts. **0.2.0** (2026-12-23) comes first: it is the code as it is now. **0.1.x** after it is the history of the first
 versions; 0.2.0 replaced their engine, overlay, installer and hooks. File names, switches, functions and `build/t/...` paths in
 the history are those of 0.1.x, and many no longer exist (`engine/src/recomp_manual.c`, `engine/src/overlay/`,
 `engine/config/seed_functions.json`, `docs/upstream-patches/`, `docs/hp-poa-hooks.md`, the bash installer, the direct XInput

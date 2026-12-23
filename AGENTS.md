@@ -11,7 +11,7 @@ Id `hppoa`, prefix `HPPOA_`, target `hppoa_recomp`. The game runs on EA UK's own
 Sorcerer's Stone (Warthog) or Chamber of Secrets (Eurocom) ports. Only the platform stack is shared: a fix in `engine/`,
 `overlay/`, `installer/`, `mac/` goes to the sibling Xbox ports too and is proven in each.
 
-## Status (2026-12-23: 0.2.0 not released)
+## Status (2026-12-23: 0.2.0)
 
 | Area | State |
 |---|---|
@@ -24,7 +24,7 @@ Sorcerer's Stone (Warthog) or Chamber of Secrets (Eurocom) ports. Only the platf
 | Upgrade from 0.1.x | Rebuild moves saves and changed settings; proven on a copy of a 0.1.2 install; the moved save loads and plays |
 | Not tested | later chapters; the installer window by hand (its steps were run headless from the DMG: install, stop, rebuild, remove, wrong disc, upgrade) |
 | Not measured | the whole delay from pad to screen |
-| Open crash | one, in a play test on 2026-12-23 (sound decoder, bad read address), cause not proven; `sound_guard.c` is a guard, not the fix. Look for `[sound]` and `is not its own` in logs |
+| Open crash | one, in a play test on the morning of 2026-12-23, not seen in the 27-minute test of the final build (sound decoder, bad read address), cause not proven; `sound_guard.c` is a guard, not the fix. Look for `[sound]` and `is not its own` in logs |
 
 The European disc is refused (not supported).
 

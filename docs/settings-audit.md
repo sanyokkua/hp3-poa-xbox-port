@@ -1,7 +1,7 @@
 # Settings audit
 
 One row per row of the settings menu (`games/hppoa/options.cpp`, `games/common/engine_rows.inc`). A setting may only make the
-game better; what cannot be proven is off by default or marked experimental. State on 2026-12-23, 0.2.0 not released.
+game better; what cannot be proven is off by default or marked experimental. State on 2026-12-23, 0.2.0.
 
 Status words: **proven**; **partly** (what is missing is named); **not proven yet** (no proof of this row in 0.2.0).
 
