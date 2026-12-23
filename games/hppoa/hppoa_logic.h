@@ -785,4 +785,21 @@ static inline int hppoa_menu_press(const char *p, uint32_t now)
     return 0;
 }
 
+/* ---- the sound guard (sound_guard.c) ------------------------------------------------------------------------- */
+
+/* The most bytes one decode step reads: want samples, packet left in the packet, over of them decoded already. A block is
+ * 28 samples in 15 bytes, or 61 when it is stored raw. */
+static inline uint32_t hppoa_sound_step_bytes(int32_t want, int32_t packet, int32_t over)
+{
+    int32_t n = (want < packet ? want : packet) - over;
+    return n > 0 ? ((uint32_t)n + 27u) / 28u * 61u : 0;
+}
+
+/* 1 when a block of 15 bytes at this address is in the console's 64 MB, in either view. The step's end is not tested, so no
+ * sound that plays today is judged by a length that is an upper bound. */
+static inline int hppoa_sound_source_ok(uint32_t at)
+{
+    return (at >= 0x00010000u && at <= 0x04000000u - 15u) || (at >= 0x80000000u && at <= 0x84000000u - 15u);
+}
+
 #endif

@@ -12,6 +12,7 @@
 #include "pause.h"
 #include "clock.h"
 #include "view.h"
+#include "sound_guard.h"
 #include "hppoa_logic.h"
 #include "common/steplock.h"
 
@@ -350,6 +351,10 @@ extern void sub_00030B40_gen(void);
 void sub_00030B40(void) { hppoa_view_refraction(sub_00030B40_gen); }
 extern void sub_002694D0_gen(void);
 void sub_002694D0(void) { hppoa_view_vertices(sub_002694D0_gen); }
+
+/* The decoder of music and speech (thiscall: target**, samples; ret 8): a guard against an address outside memory. */
+extern void sub_00159740_gen(void);
+void sub_00159740(void) { hppoa_sound_decode(sub_00159740_gen); }
 
 /* ---- the settings menu's pause (pause.c) ----------------------------------------------------------------------- */
 
