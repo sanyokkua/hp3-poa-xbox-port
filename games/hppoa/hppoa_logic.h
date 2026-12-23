@@ -156,6 +156,16 @@ static inline const char *hppoa_pause_refusal(uint32_t screen, uint32_t cutscene
     return 0;
 }
 
+/* The menu's wish for a pause: 1 = press now. A refusal keeps it, so a menu opened in a scene or a load pauses the game
+ * once play goes on under it; closing the menu clears it (overlay_host_pause). */
+static inline int hppoa_pause_due(int *wanted, const char *refusal)
+{
+    if (!*wanted || refusal)
+        return 0;
+    *wanted = 0;
+    return 1;
+}
+
 /* The press: Start held on pad 1 until the pause byte is set, at most HPPOA_PAUSE_HOLD_MS (a scripted 200 ms Start
  * paused on the train), then released; the byte is waited for up to HPPOA_PAUSE_WAIT_MS more (PauseGame came about
  * 0.9 s after a press in the runtime checks), then the press gives up. Times are the host's ms. */
@@ -622,9 +632,10 @@ static inline void hppoa_unpatch(HppoaPatches *p)
  * A scene is a cutscene (the manager 0x365EA8's active object, +0x8C) or a level script with the bars up (screen
  * widescreen, 11, no cutscene object); only on the play screens (ig 8, widescreen 11) and not paused. */
 enum { HPPOA_SCREEN_IG = 8, HPPOA_SCREEN_BARS = 11, HPPOA_SKIP_BUTTONS = 0x0030 /* Start, Back */,
-       HPPOA_SKIP_SHOW_US = 36000, HPPOA_SKIP_MAX_MS = 600000 };
+       HPPOA_SKIP_SHOW_US = 36000, HPPOA_SKIP_MAX_MS = 600000,
+       HPPOA_SKIP_LATE_MS = 200 };
 typedef struct { uint32_t screen, paused, cut, name /* a hash of its package name */, cut_ms, game_ms; } HppoaScene;
-typedef struct { int on, left_out; uint32_t held, hidden; uint64_t shown_us; HppoaScene at; } HppoaSkip;
+typedef struct { int on, left_out, in_scene; uint32_t since_ms /* game time a scene was first seen */, held, hidden; uint64_t shown_us; HppoaScene at; } HppoaSkip;
 
 static inline int hppoa_scene_skippable(const HppoaScene *s)
 {
@@ -634,13 +645,18 @@ static inline int hppoa_scene_skippable(const HppoaScene *s)
 }
 
 /* One pad poll: the buttons the game gets. A press that starts the skip is hidden from the game until it is let go
- * (Start would pause, Back would open the inventory once the scene is over). */
+ * (Start would pause, Back would open the inventory once the scene is over). The settings menu's chord guard
+ * (xbox_pad.h) hands Start and Back on up to 120 ms late: one that first shows in a scene's first HPPOA_SKIP_LATE_MS was
+ * pressed in play and skips nothing. */
 static inline uint32_t hppoa_skip_press(HppoaSkip *k, int enabled, const HppoaScene *now, uint32_t buttons)
 {
     uint32_t down = buttons & HPPOA_SKIP_BUTTONS, fresh = down & ~k->held;
     k->held = down;
     k->hidden &= down;
-    if (enabled && fresh && (k->on || hppoa_scene_skippable(now))) {
+    if (hppoa_scene_skippable(now) && !k->in_scene)
+        k->since_ms = now->game_ms;
+    k->in_scene = hppoa_scene_skippable(now);
+    if (enabled && fresh && (k->on || (k->in_scene && now->game_ms - k->since_ms >= HPPOA_SKIP_LATE_MS))) {
         if (!k->on) {
             k->on = 1;
             k->at = *now;

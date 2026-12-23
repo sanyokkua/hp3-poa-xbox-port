@@ -41,6 +41,16 @@ int main(void)
     CHECK(hppoa_pause_step(&p, HPPOA_PAUSE_HOLD_MS, 0) == 0 && p.state == HPPOA_PAUSE_WAIT);
     CHECK(hppoa_pause_step(&p, HPPOA_PAUSE_HOLD_MS + 500, 1) == 0 && p.ok);
 
+    /* the menu's wish: made when it opens, gone when it closes or once the press began; a refusal keeps it */
+    {
+        int wanted = 1;
+        CHECK(!hppoa_pause_due(&wanted, "a cutscene is on") && wanted);    /* opened in a scene or a load */
+        CHECK(hppoa_pause_due(&wanted, 0) && !wanted);                     /* play goes on under the open menu: pause */
+        CHECK(!hppoa_pause_due(&wanted, 0));                               /* once */
+        wanted = 0;                                                        /* closed before the game asked for the pad */
+        CHECK(!hppoa_pause_due(&wanted, 0));
+    }
+
     /* idle: nothing pressed */
     p.state = HPPOA_PAUSE_IDLE;
     CHECK(hppoa_pause_step(&p, 5, 0) == 0);

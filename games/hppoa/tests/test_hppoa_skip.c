@@ -11,7 +11,8 @@ static int fails;
 
 enum { START = 0x10, BACK = 0x20, A = 0x1000 };
 static const HppoaScene PLAY = {8, 0, 0, 0, 0, 1000}, CUT = {8, 0, 0x8220B2E8u, 0xAAAA, 500, 1000},
-                        BARS = {11, 0, 0, 0, 0, 1000};
+                        LATER = {8, 0, 0x8220B2E8u, 0xAAAA, 900, 1400}, BARS = {11, 0, 0, 0, 0, 1000};
+#define IN_SCENE { .in_scene = 1 }   /* the scene has been on since game time 0 */
 
 static void test_where(void)
 {
@@ -32,25 +33,45 @@ static void test_where(void)
 
 static void test_press(void)
 {
-    HppoaSkip k = {0};
+    HppoaSkip k = IN_SCENE;
     CHECK(hppoa_skip_press(&k, 0, &CUT, START) == START && !k.on);          /* the row is off: the game gets it */
-    k = (HppoaSkip){0};
+    k = (HppoaSkip)IN_SCENE;
     CHECK(hppoa_skip_press(&k, 1, &PLAY, START) == START && !k.on);         /* in play Start pauses */
     CHECK(hppoa_skip_press(&k, 1, &CUT, START) == START && !k.on);          /* still that press: a scene began under it */
-    CHECK(hppoa_skip_press(&k, 1, &CUT, 0) == 0 && !k.on);
-    CHECK(hppoa_skip_press(&k, 1, &CUT, A) == A && !k.on);                  /* any other button is the game's */
-    CHECK(hppoa_skip_press(&k, 1, &CUT, A | BACK) == A && k.on);            /* a new press: hidden, the rest stays */
-    CHECK(hppoa_skip_press(&k, 1, &CUT, BACK) == 0 && k.on);                /* hidden while held */
+    CHECK(hppoa_skip_press(&k, 1, &LATER, 0) == 0 && !k.on);
+    CHECK(hppoa_skip_press(&k, 1, &LATER, A) == A && !k.on);                  /* any other button is the game's */
+    CHECK(hppoa_skip_press(&k, 1, &LATER, A | BACK) == A && k.on);            /* a new press: hidden, the rest stays */
+    CHECK(hppoa_skip_press(&k, 1, &LATER, BACK) == 0 && k.on);                /* hidden while held */
     k.on = 0;                                                               /* the scene ended under the held button */
     CHECK(hppoa_skip_press(&k, 1, &PLAY, BACK) == 0 && !k.on);              /* the inventory does not open */
-    CHECK(hppoa_skip_press(&k, 1, &CUT, BACK) == 0 && !k.on);               /* and the next scene is not skipped by it */
+    CHECK(hppoa_skip_press(&k, 1, &LATER, BACK) == 0 && !k.on);               /* and the next scene is not skipped by it */
     CHECK(hppoa_skip_press(&k, 1, &PLAY, 0) == 0);
     CHECK(hppoa_skip_press(&k, 1, &PLAY, BACK) == BACK);                    /* released once: the game's again */
 }
 
-static void test_end(void)
+/* The settings menu's chord guard (xbox_pad.h) gives the game Start or Back up to 120 ms late: a press made in play, just
+ * before a scene, first shows inside it and must not skip it. */
+static void test_late_press(void)
 {
     HppoaSkip k = {0};
+    HppoaScene s = CUT;
+    unsigned t;
+    CHECK(hppoa_skip_press(&k, 1, &PLAY, 0) == 0);
+    for (t = 0; t < 120; t += 33) {
+        s.game_ms = 1033 + t;
+        CHECK(hppoa_skip_press(&k, 1, &s, 0) == 0);
+    }
+    s.game_ms = 1033 + 120;
+    CHECK(hppoa_skip_press(&k, 1, &s, START) == START && !k.on);
+    s.game_ms = 1033 + 900;
+    CHECK(hppoa_skip_press(&k, 1, &s, START) == START && !k.on);            /* still that press */
+    CHECK(hppoa_skip_press(&k, 1, &s, 0) == 0);
+    CHECK(hppoa_skip_press(&k, 1, &s, START) == 0 && k.on);                 /* a press of its own */
+}
+
+static void test_end(void)
+{
+    HppoaSkip k = IN_SCENE;
     HppoaScene s = CUT;
     hppoa_skip_press(&k, 1, &CUT, START);
     s.cut_ms = 533;
@@ -61,19 +82,19 @@ static void test_end(void)
     CHECK(hppoa_skip_ended(&k, &s) && !k.on);
     CHECK(!hppoa_skip_ended(&k, &s));             /* told once */
 
-    k = (HppoaSkip){0};                           /* a queued cutscene in another object */
+    k = (HppoaSkip)IN_SCENE;                    /* a queued cutscene in another object */
     hppoa_skip_press(&k, 1, &CUT, START);
     s = CUT;
     s.cut = 0x8220C000u;
     CHECK(hppoa_skip_ended(&k, &s));
 
-    k = (HppoaSkip){0};                           /* the pool gave the next one the same object: another package */
+    k = (HppoaSkip)IN_SCENE;                    /* the pool gave the next one the same object: another package */
     hppoa_skip_press(&k, 1, &CUT, START);
     s = CUT;
     s.name = 0xBBBB;
     CHECK(hppoa_skip_ended(&k, &s));
 
-    k = (HppoaSkip){0};                           /* the same package again: its time went back */
+    k = (HppoaSkip)IN_SCENE;                    /* the same package again: its time went back */
     hppoa_skip_press(&k, 1, &CUT, START);
     s = CUT;
     s.cut_ms = 9000;
@@ -81,23 +102,23 @@ static void test_end(void)
     s.cut_ms = 0;
     CHECK(hppoa_skip_ended(&k, &s));
 
-    k = (HppoaSkip){0};                           /* a scripted scene: ends with the bars, or where a cutscene starts */
+    k = (HppoaSkip)IN_SCENE;                    /* a scripted scene: ends with the bars, or where a cutscene starts */
     hppoa_skip_press(&k, 1, &BARS, START);
     CHECK(!hppoa_skip_ended(&k, &BARS));
     s = BARS;
     s.cut = CUT.cut;
     CHECK(hppoa_skip_ended(&k, &s));
-    k = (HppoaSkip){0};
+    k = (HppoaSkip)IN_SCENE;
     hppoa_skip_press(&k, 1, &BARS, START);
     CHECK(hppoa_skip_ended(&k, &PLAY));
 
-    k = (HppoaSkip){0};                           /* a loading screen, a pause */
+    k = (HppoaSkip)IN_SCENE;                    /* a loading screen, a pause */
     hppoa_skip_press(&k, 1, &CUT, START);
     s = CUT;
     s.screen = 10;
     CHECK(hppoa_skip_ended(&k, &s));
 
-    k = (HppoaSkip){0};                           /* a scene that never ends does not keep the player */
+    k = (HppoaSkip)IN_SCENE;                    /* a scene that never ends does not keep the player */
     hppoa_skip_press(&k, 1, &CUT, START);
     s = CUT;
     s.game_ms = CUT.game_ms + HPPOA_SKIP_MAX_MS - 1;
@@ -130,7 +151,7 @@ static int shown_a_second(uint64_t step_us, int *steps)
 
 static void test_presents(void)
 {
-    HppoaSkip k = {0};
+    HppoaSkip k = IN_SCENE;
     int n, steps;
     CHECK(!hppoa_skip_present(&k, 2, 1) && !hppoa_skip_present(&k, 4, 2));  /* not skipping: every present */
     CHECK(HPPOA_SKIP_SHOW_US > 33334);                                      /* a measured 30000 ended the fast run */
@@ -152,6 +173,7 @@ int main(void)
 {
     test_where();
     test_press();
+    test_late_press();
     test_end();
     test_presents();
     if (fails)
