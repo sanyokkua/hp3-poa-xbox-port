@@ -277,7 +277,13 @@ class Upgrade(unittest.TestCase):
                          {os.path.join("4541004c", k): v for k, v in saves.items()})
 
     def test_the_game_folder_in_the_old_build_folder_stays_whatever_its_case(self):
-        data = os.path.join(self.root, "build", "Game")   # the disk's names have no case: the same folder as build/game
+        # the disk's names have no case, and a path may be spelled in more than one way: all the same folder, build/game
+        for way in (("Game",), (".", "game"), ("..", "build", "game")):
+            data = os.path.join(self.root, "build", *way)
+            with self.subTest(way=way):
+                self.keeps_game_folder(data)
+
+    def keeps_game_folder(self, data):
         write(os.path.join(data, "default.xbe"), "x")
         r = subprocess.run(["/bin/bash", os.path.join(MINE, "migrate.sh"), "0.1.2"], capture_output=True, text=True,
                            env=dict(os.environ, **dict(self.env, PLAYER_ROOT=self.root, PORT_DATA=data)))

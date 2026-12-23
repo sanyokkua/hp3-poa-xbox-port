@@ -105,10 +105,7 @@ static HppoaScene scene_now(void)
 
 void hppoa_skip_pad(uint32_t state)
 {
-    HppoaScene now;
-    if (!skip_row_on() && !s_skip.on && !s_skip.hidden)
-        return;
-    now = scene_now();
+    HppoaScene now = scene_now();   /* with the row off too: a button held since then is no press when it goes on */
     MEM16(state + 4) = (uint16_t)hppoa_skip_press(&s_skip, skip_row_on(), &now, MEM16(state + 4));
 }
 

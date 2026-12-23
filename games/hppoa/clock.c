@@ -598,7 +598,9 @@ static void fps60_tick(void)
 
 void hppoa_tick_enter(uint32_t ret)
 {
-    static unsigned long load_ticks;
+    static unsigned long load_ticks, short_ticks;
+    uint64_t to, before = s_rule.at_u;
+    int seen = s_rule.seen;
     if (!sl_lock_on() || !hppoa_on_game_thread())
         return;
     fps60_tick();
@@ -616,6 +618,15 @@ void hppoa_tick_enter(uint32_t ret)
         if (++load_ticks <= 3 || load_ticks % 1000 == 0 || lock_trace())
             fprintf(stderr, "[lock] load tick %lu (no present since the last tick, game %u ms): one frame\n",
                     load_ticks, MEM32(CLOCK + 4));
+    }
+    if (seen && (to = hppoa_tick_target(before, sl_lock_ticks(60000), hppoa_frame_units(sl_fps60 == 1))) != 0) {
+        sl_lock_advance_to_tick(60000, to);
+        if (to / 1001u > sl_lock_vblanks())   /* the jump leaves the count one short: the next present would add nothing */
+            sl_lock_add_vblanks(to / 1001u - sl_lock_vblanks());
+        hppoa_hz_sync();
+        if (++short_ticks <= 3 || short_ticks % 1000 == 0 || lock_trace())
+            fprintf(stderr, "[lock] tick at game %u ms: wait polls had used up its present, on to the next vblank (%lu)\n",
+                    MEM32(CLOCK + 4), short_ticks);
     }
     if (s_realign && ret == RET_RUNNER_TICK) {
         s_realign = 0;

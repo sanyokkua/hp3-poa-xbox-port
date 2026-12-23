@@ -5,6 +5,7 @@
  * load tick rule, the 100 Hz counters, the wait-loop polls and the seed values. */
 #include <stdio.h>
 #include <string.h>
+#include "common/steplock_logic.h"
 #include "hppoa_logic.h"
 #define FRAME hppoa_frame_units(0)   /* the game's own frame: two vblanks */
 
@@ -91,6 +92,44 @@ int main(void)
         CHECK(!hppoa_load_tick(&r, 5, t + 9 * 600, FRAME));
         hppoa_tick_done(&r, t + 9 * 600);
         CHECK(!hppoa_load_tick(&r, 6, t + 9 * 600, FRAME));            /* a present between: none */
+    }
+
+    /* a present that wait polls had overtaken: the lock's time is the later of the vblanks and the polls' floor. The
+     * steps after it stay a frame or two long, at both rates, and never hit the cap. */
+    for (int rate = 1; rate <= 2; rate++) {
+        uint64_t frame = 1001u * rate, polls;
+        for (polls = 0; polls <= 12; polls++) {
+            uint64_t v = 60, floor_u = 0, before, now = v * 1001, to, ahead = 0;
+            uint32_t clock = 0, base = (uint32_t)(now / 60);
+            int k;
+            for (k = 0; k < (int)polls; k++)
+                CHECK(sl_advance(&v, &floor_u, now = (now / 600 + 1) * 600));
+            before = now;                           /* the load's last tick, after the polls */
+            for (k = 0; k < 50; k++) {
+                uint32_t t, d;
+                v += rate;
+                now = sl_units_now(v, floor_u);
+                if ((to = hppoa_tick_target(before, now, frame)) != 0) {
+                    CHECK(to % 1001 == 0 && to - before >= frame && to - before < frame + 1001);
+                    CHECK(sl_advance(&v, &floor_u, to));
+                    v = to / 1001 > v ? to / 1001 : v;
+                    now = sl_units_now(v, floor_u);
+                    CHECK(now == to);
+                    ahead++;
+                }
+                before = now;
+                t = (uint32_t)(now / 60) - base;
+                d = t - clock;                      /* 0x1A7450: too short gets the least step, 100 at most */
+                if (d < (rate == 2 ? 33u : 16u))
+                    d = rate == 2 ? 33 : 16;
+                CHECK(d <= 100 || k == 0);
+                clock += d > 100 ? 100 : d;
+                if (d > 100)
+                    base = (uint32_t)(now / 60) - clock;
+                CHECK(d < 70 || k == 0);
+            }
+            CHECK(ahead <= 1);
+        }
     }
 
     /* the rule's effect on the clock: every tick one frame (two vblanks) later gives 33/34 ms steps, never the cap;

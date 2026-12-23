@@ -41,14 +41,20 @@ merge_saves() {
   rmdir "$1" 2>/dev/null || true   # what stays in it (a save the new folder already has) keeps it
 }
 
+# The folder's real path (no links, no "." or ".."), or the path as given when it is no folder.
+real() { (cd -P "$1" 2>/dev/null && pwd -P) || printf '%s\n' "$1"; }
+
 # True when one of the paths after the first is the first or inside it. Upper and lower case count as the same, as on
 # the Mac's own disks: on a disk where they differ, something may stay that could go.
 inside() {
-  local dir="${1%/}" p
+  local dir p
+  dir="$(real "$1")"
+  dir="${dir%/}"
   shift
   shopt -s nocasematch
   for p in "$@"; do
     [ -n "$p" ] || continue
+    p="$(real "$p")"
     case "${p%/}/" in "$dir"/*) return 0 ;; esac
   done
   return 1
