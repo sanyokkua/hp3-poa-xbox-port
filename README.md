@@ -19,8 +19,9 @@ own engine ("Tb"), not RenderWare.
 disc image; this repository holds no game code or data.
 
 **Status (2026-12-23):** New Game, the Hogwarts Express and into Hogwarts have been played, with saving and loading, on an M1
-Pro. The last play test of the final build (27 minutes at 60 fps and Screen, into
-Hogwarts and its first challenge rooms, with many level loads and two saves) found no faults. A 97-minute scripted session (one save, one room, about the same path, 60 fps) ran without a fault and with flat memory.
+Pro. The last play test of the final build (27 minutes at 60 fps and Screen, into Hogwarts and its first challenge rooms, with
+many level loads and two saves) found no faults. A 97-minute scripted session (one save, one room, about the same path,
+60 fps) ran without a fault and with flat memory.
 The game has **not been played from start to finish**.
 
 - Apple Silicon and **macOS 15 or newer** only, and only the **Xbox USA disc** (the PAL edition is not supported).
