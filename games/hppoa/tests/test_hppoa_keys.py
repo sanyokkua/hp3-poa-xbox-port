@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 sanyokkua and contributors
 """The Controls table of games/hppoa/options.cpp: no default key on two buttons (Enter on A and Start would act and
-open the pause menu at once), and every text fits the panel's column. The arrows are the D-pad and the left stick."""
+open the pause menu at once), and every text fits the panel's column (129 of 960 points in a small window, about 17 letters). The arrows are the D-pad and the left stick."""
 import re
 import unittest
 from pathlib import Path
@@ -28,7 +28,7 @@ class Keys(unittest.TestCase):
 
     def test_texts_fit(self):
         for control, text, _, _ in self.rows:
-            self.assertTrue(0 < len(text) <= 22, f"{control}: {text!r} has {len(text)} letters")
+            self.assertTrue(0 < len(text) <= 17, f"{control}: {text!r} has {len(text)} letters")
 
     def test_help_names_the_start_key(self):
         self.assertIn("P is Start: it passes the title screen and pauses", SRC.read_text())

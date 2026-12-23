@@ -159,7 +159,7 @@ static const OverlayGameInfo g_info = {"Harry Potter Prisoner of Azkaban", "Xbox
 // at once.
 static const OverlayControl g_controls[] = {
   {XB_A, "Action; select", "Space|Return|Keypad Enter", nullptr},
-  {XB_B, "Back; swap character", "Escape|Backspace", nullptr},
+  {XB_B, "Back; swap hero", "Escape|Backspace", nullptr},
   {XB_X, "Spell", "Left Shift", nullptr},
   {XB_Y, "Spell", "F", nullptr},
   {XB_WHITE, "Not checked yet", "Q", nullptr},
@@ -167,7 +167,7 @@ static const OverlayControl g_controls[] = {
   {XB_L, "Call your friends", "Z", nullptr},
   {XB_R, "Aim; target", "X", nullptr},
   {XB_START, "Start; pause", "P", nullptr},
-  {XB_BACK, "Inventory, map, tasks", "Tab", nullptr},
+  {XB_BACK, "Inventory, map", "Tab", nullptr},
   {XB_UP, "Menus", "Up", nullptr},
   {XB_DOWN, "Menus", "Down", nullptr},
   {XB_LEFT, "Menus", "Left", nullptr},
