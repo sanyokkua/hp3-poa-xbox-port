@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (Unreleased)
+## 0.2.0 (2026-12-23)
 
 The port moved to the shared engine, settings menu and installer of the Sorcerer's Stone port.
 
