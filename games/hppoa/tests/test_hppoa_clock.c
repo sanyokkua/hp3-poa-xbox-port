@@ -104,10 +104,10 @@ int main(void)
             int k;
             for (k = 0; k < (int)polls; k++)
                 CHECK(sl_advance(&v, &floor_u, now = (now / 600 + 1) * 600));
-            before = now;                           /* the load's last tick, after the polls */
-            for (k = 0; k < 50; k++) {
+            before = 0;
+            for (k = 0; k < 50; k++) {              /* 0: the load's last tick, after the polls and before a present */
                 uint32_t t, d;
-                v += rate;
+                v += k ? rate : 0;
                 now = sl_units_now(v, floor_u);
                 if ((to = hppoa_tick_target(before, now, frame, (int32_t)((uint32_t)(now / 60) - base - clock))) != 0) {
                     CHECK(to % 1001 == 0 && to - before >= frame && to - before < frame + 1001);
