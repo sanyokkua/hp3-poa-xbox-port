@@ -38,14 +38,17 @@ static void words(const char *what, uint32_t at, uint32_t n)
 
 static void report(uint32_t dec, uint32_t voice)
 {
-    static uint32_t last;
+    static struct { uint32_t dec, src; } had[8];
     static unsigned said;
     uint32_t src = MEM32(dec + 0xA0), i, c, p, slot, node;
 
-    if (src == last || said == 8)            /* once for each packet, not for each step of it */
+    for (i = 0; i < said; i++)               /* once for a decoder and address, not for each step of the packet */
+        if (had[i].dec == dec && had[i].src == src)
+            return;
+    if (said == 8)
         return;
-    last = src;
-    said++;
+    had[said].dec = dec;
+    had[said++].src = src;
     fprintf(stderr, "[sound] game %u ms: decoder %08X was to read at %08X, outside memory; this packet plays as silence (guard)\n",
             MEM32(GAME_MS), dec, src);
     words("decoder", dec - 0x40, 0x3E);
