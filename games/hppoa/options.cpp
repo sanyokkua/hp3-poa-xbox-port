@@ -3,8 +3,8 @@
 //
 // options.cpp: Harry Potter and the Prisoner of Azkaban's table for the settings overlay (overlay/overlay_options.h;
 // spec: porting-kit docs/settings-overlay.md). Bring-up table: the rows that act only on the shared renderer, host and
-// audio (games/common/engine_rows.inc), Resolution Scale from the title's 640x480 display (its 3D size is still to be
-// measured), and Picture (view.c; the wide shapes are experimental, 4:3 is the default). Tweaks: Skip Logo Movies (tweaks.c). Each row still needs its proof in
+// audio (games/common/engine_rows.inc), Resolution Scale from the title's 640x480 display (its 3D is drawn at that size
+// too, measured), and Picture (view.c; the wide shapes are experimental, 4:3 is the default). Tweaks: Skip Logo Movies (tweaks.c). Each row still needs its proof in
 // docs/settings-audit.md.
 #include <cstdlib>
 #include <string>
@@ -46,8 +46,8 @@ static void apply_picture(int choice, int at_start) {   // at start the host has
 }
 
 // ---- Resolution Scale ----
-// The base is the title's 640x480 display; the 3D's own size is still to be measured in the running game (HP1's is
-// 1280x480). The tiers go by lines.
+// The base is the title's 640x480 display; its 3D is drawn at 640x480 too (measured in the running game). The tiers go
+// by lines.
 enum { BASE_W = 640, BASE_H = 480, MAX_SCALE = 8, ROW_SCALE_AT = 1 };
 static const char *k_scale_n[MAX_SCALE] = {"1x", "2x", "3x", "4x", "5x", "6x", "7x", "8x"};   // sizes added each frame
 static const char *const k_scale_n_v[] = {"100", "200", "300", "400", "500", "600", "700", "800"};
@@ -62,7 +62,7 @@ static void fps60_apply(int choice, int) { sl_fps60_want = choice; }
 static OverlayRow g_rows[] = {
   ROW_DISPLAY
   {OV_GRAPHICS, 0, "Resolution Scale",
-   "Draws the game's 3D, the HUD and the menus at a multiple of the Xbox's own size (640×480; base to be measured): "
+   "Draws the game's 3D, the HUD and the menus at a multiple of the Xbox's own size (640×480): "
    "real extra detail, not a stretched picture.",
    "Sharper edges and text.",   /* rewritten each frame by scale_row_update */
    "Each step costs more graphics power. Steps above the best one for your display only smooth edges. Movies keep "
@@ -72,8 +72,8 @@ static OverlayRow g_rows[] = {
    "Chooses the shape of the picture. 4:3 is the Xbox's own. 16:9 and Screen are experimental.",
    "4:3: the picture as on the Xbox, with bars at the sides on a wide display. 16:9 shows more at the sides; Screen "
    "fills your display, up to 16:9. The HUD, the menus and the movies stay in the middle.",
-   "Experimental, not fully tested: the game still leaves out what its 4:3 view cannot see, so people, things and "
-   "rooms can appear or vanish at the sides of a wide picture.",
+   "Experimental, not fully tested. The game itself sees only the 4:3 part: a head can turn a little as a person comes "
+   "in from the side, and something at the sides may still appear late.",
    k_screen, COUNT(k_screen), 0, 0, 0, "RECOMP_SCREEN", k_screen_v, apply_picture, 0, 0, 0, 0, 0},
   ROW_SHOW_FPS
   ROW_FPS_CORNER
