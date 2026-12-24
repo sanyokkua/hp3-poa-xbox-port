@@ -1,7 +1,7 @@
 # Settings audit
 
 One row per row of the settings menu (`games/hppoa/options.cpp`, `games/common/engine_rows.inc`). A setting may only make the
-game better; what cannot be proven is off by default or marked experimental. State on 2026-12-23, 0.2.0.
+game better; what cannot be proven is off by default or marked experimental. State on 2026-12-24, 0.2.1 (unchanged rows were proven on 0.2.0).
 
 Status words: **proven**; **partly** (what is missing is named); **not proven yet** (no proof of this row in 0.2.0).
 
@@ -11,7 +11,7 @@ Status words: **proven**; **partly** (what is missing is named); **not proven ye
 |---|---|---|---|---|
 | Display mode (`RECOMP_FULLSCREEN`) | Full Screen | window or whole screen | 0.1.2 check | not proven yet |
 | Resolution Scale (`HPPOA_SCALE`, 1x to 8x) | the display's best, at most 3x | size of the drawn picture (base 640x480). 3x is the highest step with room for 60 fps | M1 Pro, one walk on the train at 30 fps, 4:3: no frame over 34 ms at 3x to 8x. GPU p99 12.1 ms at 3x, 17.8 ms at 4x (60 fps gives 16.7 ms). A busy Hogwarts place was not measured. 1x and 8x: step log equal to the reference over about 5,230 steps of the seeded recording; the pictures are 640x480 and 5120x3840 | partly |
-| Picture (`RECOMP_SCREEN`) | 4:3 | the Xbox's shape; 16:9 and Screen draw more at the sides. Experimental | Screen and 16:9 against 4:3 on the last build: equal over 11,346 and 11,335 steps (one hashed word of the player object apart, which differs between equal 4:3 runs too). Side objects, camera turned: 0 unexpected writes in two rooms, 84,000 checks on the recording. Head and eyes can turn late; owl, Peeves, Carpe Retractum targets at the sides not seen | partly; experimental |
+| Picture (`RECOMP_SCREEN`) | 4:3 | the Xbox's shape; 16:9 and Screen draw more at the sides. Experimental | Screen and 16:9 against 4:3 on the last build: equal over 11,346 and 11,335 steps (one hashed word of the player object apart, which differs between equal 4:3 runs too). Side objects, camera turned: 0 unexpected writes in two rooms, 84,000 checks on the recording. Head and eyes can turn late; owl, Peeves, Carpe Retractum targets at the sides not seen. 0.2.1: changed from 4:3 to Screen at the title and in play, HUD in the middle | partly; experimental |
 | Show FPS, FPS Corner, FPS Size (`RECOMP_FPS_*`) | Off, Top left, Medium | the counter | Shown and hidden: step log equal to a run of the same phase over about 5,230 steps of the seeded recording. Corner and size not looked at in 0.2.0 | partly: corner and size |
 | Anti-Aliasing (`HPPOA_FXAA`) | On | smooths edges | Off: step log equal to a run of the same phase over about 5,230 steps of the seeded recording. Off against On in the shown picture, three places on the train: up to 4 % of the pixels differ | proven |
 | Anisotropic Filtering (`HPPOA_ANISO`) | 16x | textures at a slant | 0.1.2 check. At 1x: step log equal to the reference over about 5,230 steps of the seeded recording; 2 to 4 % of the pixels change on the train | proven |

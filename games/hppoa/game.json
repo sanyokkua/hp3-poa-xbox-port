@@ -5,6 +5,7 @@
   "disc": "Harry Potter and the Prisoner of Azkaban (USA)",
   "prefix": "HPPOA",
   "bundle_id": "io.github.sanyokkua.hppoa",
+  "category": "public.app-category.adventure-games",
   "ready": true,
   "not_ready_message": "",
   "xbe": {

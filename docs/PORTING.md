@@ -9,6 +9,27 @@ block, the 0.1.x clock).
 Only the platform stack is shared with the sibling ports. This game is **EA UK's engine** ("Tb"), not Eurocom's (Chamber of
 Secrets) and not Warthog's (Sorcerer's Stone).
 
+## 0.2.1: shared code from the porting kit
+
+The `common` and `xbox` layers of the porting kit at `6abe594` replaced this repo's copies (`kit.lock`, `tools/kit_check.py`).
+80 files written and 76 removed at `bd7b6e5`, then 18 more at `6abe594`: toolkit parts no port uses and another game's bench tools. No local difference was lost.
+
+Port changes: the wide view is computed for `xbox_video_frame_aspect()`, the shape of the frame being drawn (`view.c`);
+the app category is adventure games; this game's settings table checks (`games/hppoa/tests/game_table_checks.inc`).
+
+Evidence (2026-12-24, against a build of v0.2.0):
+- The generated C is the same, so no game function changed.
+- CTest 60/60, unit tests, installer and overlay tests, switchaudit and the DMG check pass.
+- The 0.2.1 DMG, run headless: install, stop, rebuild, update from 0.2.0 (saves and settings the same), remove with and
+  without saves, rebuild and remove refused while the game runs and on a copied install, wrong disc refused. The moved save
+  loads; title, menus and play look as in 0.2.0 at 4:3 and 16:9.
+- Replays of one recording (4:3, 11,328 steps): runs of the new build are identical in every game field to runs of v0.2.0
+  at the same clock phase. One run switched to the fixed 25 ms step at step 10707 one frame later than 12 runs of v0.2.0
+  did; a saved log of the earlier released build (phase 390) has the same one-frame shift. The other recording (Screen,
+  bloom) does not repeat on v0.2.0 itself, so it shows pictures only.
+- Picture changed at the title screen and during play; the HUD stays in the middle.
+- Movies keep 30 frames a second after 15 s of repeated short stalls, with no sound gap, before and after.
+
 ## 0.2.0
 
 ### Base

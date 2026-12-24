@@ -1,77 +1,82 @@
 # AGENTS.md: Harry Potter and the Prisoner of Azkaban (Xbox) for Mac
 
-*Harry Potter and the Prisoner of Azkaban* (Xbox, USA, 2004, EA UK / Electronic Arts, XDK 5849, title id `0x4541004C`) as a
-native Apple Silicon macOS app by static recompilation: xboxrecomp's lifter turns the game's `default.xbe` into C, a runtime
-stands in for the Xbox (kernel, NV2A, APU, USB pad), a Metal renderer and a Mac host run it. The player supplies their own disc
-image; the DMG holds no game code. Read [README.md](README.md), then [docs/PORTING.md](docs/PORTING.md) (cause, fix, evidence),
-[docs/settings-audit.md](docs/settings-audit.md) (every settings row and its proof) and the porting kit
-(https://github.com/sanyokkua/porting-kit): `docs/platforms/xbox.md`, `docs/migration.md`.
+## What it is
 
-Id `hppoa`, prefix `HPPOA_`, target `hppoa_recomp`. The game runs on EA UK's own engine ("Tb"). It is **not** the engine of the
-Sorcerer's Stone (Warthog) or Chamber of Secrets (Eurocom) ports. Only the platform stack is shared: a fix in `engine/`,
-`overlay/`, `installer/`, `mac/` goes to the sibling Xbox ports too and is proven in each.
+*Harry Potter and the Prisoner of Azkaban* (Xbox, USA, 2004) as a native Apple Silicon macOS app by static
+recompilation. The player supplies their own disc image. xboxrecomp's lifter turns `default.xbe` into C; our runtime,
+Metal renderer and Mac host run it.
 
-## Status (2026-12-23: 0.2.0)
+- Id `hppoa` (binary `hppoa_recomp`), title id `0x4541004C`, XDK 5849, EA UK's "Tb" engine, variables `HPPOA_*`.
+- Version: 0.2.1 (`VERSION`), released.
+- Status: playable; later chapters not tested; 16:9, Screen and 60 fps are experimental; the European disc is refused.
 
-| Area | State |
-|---|---|
-| Engine, renderer, overlay, installer | the shared tree of [hp1-xbox-port](https://github.com/sanyokkua/hp1-xbox-port), with later shared fixes |
-| Boot, movies, menus, saves | work |
-| Game speed | step lock on by default (`games/hppoa/clock.c`); seeded replays used as proofs |
-| Picture | 4:3 default. 16:9 and Screen experimental |
-| 60 fps | Tweaks row, off, experimental (changes the game's step) |
-| Tweaks | Skip Logo Movies, Skip Cutscenes, 60 fps |
-| Upgrade from 0.1.x | Rebuild moves saves and changed settings; proven on a copy of a 0.1.2 install; the moved save loads and plays |
-| Not tested | later chapters; the installer window by hand (its steps were run headless from the DMG: install, stop, rebuild, remove, wrong disc, upgrade) |
-| Not measured | the whole delay from pad to screen |
-| Open crash | one, in a play test on the morning of 2026-12-23, not seen in the 27-minute test of the final build (sound decoder, bad read address), cause not proven; `sound_guard.c` is a guard, not the fix. Look for `[sound]` and `is not its own` in logs |
+## Read first
 
-The European disc is refused (not supported).
+- [README.md](README.md): "Known issues and limits".
+- [docs/PORTING.md](docs/PORTING.md): cause, fix and evidence for every step.
+- [docs/settings-audit.md](docs/settings-audit.md): every settings row and its proof.
+- The porting kit (https://github.com/sanyokkua/porting-kit): `docs/shared-code.md`, `docs/platforms/xbox.md`,
+  `docs/games/hp3-prisoner-of-azkaban-xbox.md`.
 
-## Layout
+## Shared code
 
-- `engine/`: shared code. `xboxrecomp/` runtime and lifter; `src/apple/` Mac host; `src/common/` boot, pad, step lock;
-  `src/xdk/` XDK library hooks. It names no game (`tests/shared_neutral.sh`).
-- `games/hppoa/`: `game.cmake`, `game.json`, `lift.env`, `seed_functions.json`, `stubcheck.json`, `replay_menu.txt`, `hooks.c`
-  (hand-written replacements the lifter reads), `clock.c` (step lock, 60 fps), `view.c` (Picture), `tweaks.c` (logo and cutscene
-  skips), `pause.c`, `apt_text.c`, `sound_guard.c`, `options.cpp` (settings rows), `devtools.c`, `hppoa_logic.h` (pure rules), `installer/`
-  (upgrade from 0.1.x), `tests/`.
-- `games/common/`, `overlay/`, `installer/`, `mac/`, `tools/`, `tests/`, `docs/`.
+- The files listed in `kit.lock` (under `engine/ overlay/ installer/ mac/ tools/ tests/ games/common/`) are the porting
+  kit's and are **never edited here**.
+- A shared fix goes into the kit first, with its test, then to all ports in batches (the kit's
+  `tools/kit_sync.py pull`). `tools/kit_check.py` stops a push or a DMG while a shared file differs.
+- This repo owns: `games/hppoa/` (hooks, seeds, settings table, tests, upgrade, step lock), `installer/installer.json`,
+  `docs/`, README, CHANGELOG, VERSION, the licences and notices.
 
-## Build and test
+## Commands
 
-- Python: `.venv` with `capstone<6`. Deps: `tools/build_deps.sh`.
-- Lift and build: `GAME_XBE=<default.xbe> tools/build_release.sh hppoa` (lifts into `build/gen/hppoa`, again when seeds,
-  `lift.env`, hooks, lifter or XBE changed). `tools/relift.sh hppoa` lifts by hand (after adding or removing a hook). One lift
-  per toolkit at a time.
-- Tests: `ctest --test-dir build/release/hppoa`; `installer/test.sh`; from the repo root
-  `python3 -IB -m unittest discover -s tests -p 'test_*.py'`, then
-  `python3 -IB -m unittest discover -s games/hppoa/tests -p 'test_*.py'`; lifter tests
-  `engine/xboxrecomp/tools/{disasm,recomp}/test_*.py`.
-- Smoke: `RECOMP_NO_DIALOG=1 GAME_DIR=<extracted game> tools/smoke.sh hppoa 75`. Look at the frame dumps: a run can pass and
-  still draw the wrong picture.
-- After every lift: `tools/stubcheck.py hppoa` (0 real code), `tools/immscan.py`, `tools/ptrscan.py hppoa` (review aids).
-- Proof runs: `HPPOA_SEED`, `HPPOA_STEP_LOG`, `HPPOA_PAD_RECORD` / `HPPOA_PAD_REPLAY`; `tools/record_play.sh hppoa <dir>`
-  records a session, `--replay` compares it. A replay is progress only while identical to its recording.
-- Other switches (list in `games/hppoa/devtools.c`, `view.c`, `clock.c`): `HPPOA_START_CHAPTER=<chapter>[:<room>]`,
-  `HPPOA_CALL`, `HPPOA_PAD_MENU`, `HPPOA_CUTSCENE_LOG`, `HPPOA_STEPLOCK=0`, `HPPOA_VIEW_LOG`, `HPPOA_VIEW_SIDES`,
-  `HPPOA_POSE_CHECK`, `HPPOA_MOTION_LOG`, `HPPOA_SOUND_GUARD_TEST`. `RECOMP_SMOKE_SECONDS` takes 1 to 600 only.
+From the repo root; disc files go to the ignored `game/<id>/`.
 
-## Working rules
+```sh
+python3 -m venv .venv && .venv/bin/pip install 'capstone<6' pytest
+tools/build_deps.sh                                          # SDL3, sdl2-compat -> build/deps
+python3 mac/copy_disc.py --game hppoa <disc image> game/hppoa
+GAME_XBE=game/hppoa/default.xbe tools/build_release.sh hppoa # lift (when stale) and build
+tools/relift.sh hppoa                                        # after a build: full lift again, stub check, rebuild
+ctest --test-dir build/release/hppoa
+installer/test.sh
+.venv/bin/python -IB -m unittest discover -s tests -p 'test_*.py'
+.venv/bin/python -IB -m unittest discover -s games/hppoa/tests -p 'test_*.py'
+(cd engine/xboxrecomp && ../../.venv/bin/python -m pytest tools/recomp tools/disasm)
+RECOMP_NO_DIALOG=1 tools/smoke.sh hppoa 75                   # boot check with frame dumps
+HOME=<scratch> tools/play.sh hppoa                           # play this build
+tools/record_play.sh hppoa <dir>                             # record a session
+tools/record_play.sh --replay hppoa <dir>                    # IDENTICAL, or the first tick that differs
+tools/make_dmg.sh <disc image>                               # installer DMG, checked for game code
+python3 tools/kit_check.py .
+tools/publish_check.sh                                       # before every push
+```
 
-- **No game code or data in any commit or release**: no disc images, executables, game data or recompiler output. Run
-  `tools/publish_check.sh` before any push.
-- Throwaway `HOME` for every run of a built game or the installer; `RECOMP_NO_DIALOG=1` for scripted runs. Never touch real
-  saves. Never run Windows executables.
-- Stop only your own processes, by pid or task id, never by name pattern.
-- Determinism check before merging changes that can touch the game's logic, clock, input or graphics commands: the seeded
-  replay must stay identical (step logs) and pictures at the same steps must match, or each difference is explained.
-- No physics or gameplay changes in the default. A setting may only make the game better; what cannot be proven is off by
-  default and marked experimental.
-- Credits: what came from other projects is listed in README (Thanks) and NOTICE; keep every licence and credit.
-- Git: small commits on a feature branch; push, tag, release or a repo change only with the owner's OK, each time.
+## Traps
 
-## Licence
+- After a lift: `RECOMP_GEN_DIR="$PWD/build/gen/hppoa" tools/stubcheck.py hppoa` (no stub may be real code). Review
+  aids: `RECOMP_GEN_DIR="$PWD/build/gen/hppoa" tools/ptrscan.py hppoa`,
+  `GAME_XBE="$PWD/game/hppoa/default.xbe" tools/immscan.py`.
+- One lift at a time, also across games: the toolkit's intermediate output folders are shared.
+- Look at the smoke test's frame dumps: a run can pass and still draw the wrong picture. A replay counts as progress
+  only while it is identical to its recording.
+- Proof runs: `HPPOA_SEED`, `HPPOA_STEP_LOG`, `HPPOA_PAD_RECORD` / `HPPOA_PAD_REPLAY`. Other switches (start chapter,
+  pose and view logs): `games/hppoa/devtools.c`, `view.c`, `clock.c`.
+- One open crash (sound decoder, bad read address; seen once in play, cause not proven): `sound_guard.c` is a guard, not
+  the fix. Look for `[sound]` and `is not its own` in logs.
+- Not the engine of the other Harry Potter games.
 
-GPL-3.0-or-later as a whole while it holds inherited GPL parts; files written for this project are MIT (SPDX line,
-`LICENSES/MIT.txt`). See NOTICE and THIRD_PARTY_NOTICES.md.
+## Hard rules
+
+- No game code or data in any commit or release (discs, executables, game files, lifted C).
+- No physics or gameplay change in the default. A setting may only make the game better; what cannot be proven is off by
+  default and marked experimental. Choices rise from left to right, the original first.
+- A change that can touch logic, clock, input or graphics commands: the seeded replay must stay identical before and
+  after (step logs), and pictures at the same steps must match or each difference be explained.
+- Throwaway `HOME` for every run of a built game or the installer (`RECOMP_NO_DIALOG=1` when scripted). Never touch real
+  saves. Never run Windows executables. Stop only your own processes, by id, never by name pattern.
+- Own code only: no code from other ports; ideas and facts may be used. Draw with Metal directly.
+- Small commits on a feature branch. No push, tag, release or repository change without the owner's OK, each time. No
+  attribution lines in commits.
+- After a piece of work, update README (status, known issues), CHANGELOG, the porting log and the kit's game notes.
+- Licence: GPL-3.0-or-later as a whole (inherited GPL parts), own files MIT (SPDX line); keep every licence and credit
+  (NOTICE, THIRD_PARTY_NOTICES.md).

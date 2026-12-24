@@ -15,7 +15,7 @@ This port stands on other people's work; see [Thanks](#thanks). The three Harry 
 studios (Warthog, Eurocom, EA UK) and have different engines; only the Xbox platform stack is shared. This one runs on EA UK's
 own engine ("Tb"), not RenderWare.
 
-**Version 0.2.0** (2026-12-23). Experimental, worked on when time allows; **not actively supported**. You need your own
+**Version 0.2.1** (2026-12-24). Experimental, worked on when time allows; **not actively supported**. You need your own
 disc image; this repository holds no game code or data.
 
 **Status (2026-12-23):** New Game, the Hogwarts Express and into Hogwarts have been played, with saving and loading, on an M1
@@ -25,6 +25,12 @@ many level loads and two saves) found no faults. A 97-minute scripted session (o
 The game has **not been played from start to finish**.
 
 - Apple Silicon and **macOS 15 or newer** only, and only the **Xbox USA disc** (the PAL edition is not supported).
+
+## New in 0.2.1
+
+- Changing Picture no longer shows a stretched frame.
+- Installer: Rebuild and Remove in a copied install no longer touch the files of the original.
+- The engine, settings menu and installer are the shared code of all Xbox ports.
 
 ## New in 0.2.0
 

@@ -40,7 +40,7 @@
 #include "view.h"
 #include "clock.h"
 
-extern double xbox_video_aspect(void);
+extern double xbox_video_frame_aspect(void);
 extern void sub_002672C0_gen(void);
 extern void sub_00266BD0_gen(void);
 
@@ -64,7 +64,7 @@ static float s_wide;
 static float wide(void)
 {
     if (s_wide == 0.0f)
-        s_wide = hppoa_view_wide(xbox_video_aspect());
+        s_wide = hppoa_view_wide(xbox_video_frame_aspect());
     return s_wide;
 }
 
@@ -784,7 +784,7 @@ void hppoa_view_motion(uint32_t flags)
 void hppoa_view_frame(void)
 {
     s_frames++;
-    s_wide = hppoa_view_wide(xbox_video_aspect());
+    s_wide = hppoa_view_wide(xbox_video_frame_aspect());
     if (s_log < 0) {
         const char *v = getenv("HPPOA_VIEW_LOG");
         s_log = v ? atoi(v) : 0;
