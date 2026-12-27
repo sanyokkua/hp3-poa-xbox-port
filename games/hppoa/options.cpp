@@ -5,7 +5,7 @@
 // spec: porting-kit docs/settings-overlay.md). Bring-up table: the rows that act only on the shared renderer, host and
 // audio (games/common/engine_rows.inc), Resolution Scale from the title's 640x480 display (its 3D is drawn at that size
 // too, measured), and Picture (view.c; the wide shapes are experimental, 4:3 is the default). Tweaks: Skip Logo Movies (tweaks.c). Each row still needs its proof in
-// docs/settings-audit.md.
+// docs/settings-audit-hppoa.md.
 #include <cstdlib>
 #include <string>
 
@@ -68,7 +68,7 @@ static OverlayRow g_rows[] = {
    "Each step costs more graphics power. Steps above the best one for your display only smooth edges. Movies keep "
    "their own size.",
    k_scale_n, MAX_SCALE, 1 /* the display's best step: overlay_game_rows */, 0, 0, "HPPOA_SCALE", k_scale_n_v, apply_scale_n, 0, 0, 0, 0, scale_row_update},
-  {OV_GRAPHICS, 0, "Picture",
+  {OV_GRAPHICS, 0, "Aspect Ratio",
    "Chooses the shape of the picture. 4:3 is the Xbox's own. 16:9 and Screen are experimental.",
    "4:3: the picture as on the Xbox, with bars at the sides on a wide display. 16:9 shows more at the sides; Screen "
    "fills your display, up to 16:9. The HUD, the menus and the movies stay in the middle.",
@@ -94,16 +94,18 @@ static OverlayRow g_rows[] = {
    "night are easier to see. Warm is yellower and darker.",
    "Movies and menus change too.",
    k_gamma, COUNT(k_gamma), 0, 0, 0, "RECOMP_GAMMA", k_gamma_v, apply_gamma, 0, 0, 0, 0, 0},
-  {OV_GRAPHICS, 0, "Effects",
+  {OV_GRAPHICS, 0, "Bloom",
    "Bloom adds a soft glow around bright things: torches, candles, windows and the sky.",
    "A soft haze round torches, lamps and bright windows; a room with no bright light hardly changes. The HUD, the "
    "menu panels and the movies do not change.",
    "Costs a little speed, mostly at big scales.",
    k_fx, COUNT(k_fx), 0, 0, 0, "RECOMP_EFFECTS", k_fx_v, apply_fx, 0, 0, 0, 0, 0},
+  ROWS_LOOK
   {OV_SOUND, 0, "Master Volume",
    "Sets how loud the whole game is.", "Music, speech and sound effects all change together, movies too.",
    "None. The game's own volume options still work on top.",
    k_pct, COUNT(k_pct), 10, 0, 0, "RECOMP_VOLUME", k_pct_v, apply_volume, 0, 0, 0, 0, 0},
+  ROW_MUTE
   {OV_CONTROLS, 0, "Vibration",
    "Lets the game rumble your controller.",
    "You feel the pad shake when the game asks for it, as on the Xbox.",
@@ -120,12 +122,12 @@ static OverlayRow g_rows[] = {
    "next scene plays until you press again.",
    "You miss the story. A scene is not cut off, so a long one still takes a few seconds.",
    k_off_on, COUNT(k_off_on), 0, 0, 1, "HPPOA_SKIP_CUTSCENES", k_01, skip_cutscenes_apply, 0, 0, 0, 0, 0},
-  {OV_TWEAKS, 0, "60 fps",
+  {OV_TWEAKS, 0, "Frame Rate",
    "Shows 60 pictures a second instead of the Xbox's 30. Experimental: it changes the game.",
    "Movement looks smoother. The game runs at its normal speed.",
    "The game moves with each picture, so every step is half as long and movement differs slightly from the Xbox. From 4x "
    "Resolution Scale up, some pictures take too long for 60 (measured on an Apple M1 Pro).",
-   k_off_on, COUNT(k_off_on), 0, 0, 1, "HPPOA_FPS60", k_01, fps60_apply, 0, 0, 0, 0, 0},
+   k_rate, COUNT(k_rate), 0, 0, 1, "HPPOA_FPS60", k_01, fps60_apply, 0, 0, 0, 0, 0},
   ROW_KEYBOARD("Arrows or WASD move Harry and the menus; Enter acts and selects, Esc goes back, Tab opens the inventory. P is Start: it passes the title screen and pauses. The full list is under Controls.")
 };
 
@@ -193,7 +195,7 @@ static const OverlayControl g_controls[] = {
 };
 
 static const char *const g_about[] = {
-  "Built on xboxrecomp (sp00nz, MIT), parts of xemu (LGPL-2.1) and nfsu1-sw (antoxa2584x). Full credits: the README.",
+  "Built on xboxrecomp (sp00nz, MIT), with the sound chip of xemu (LGPL-2.1). Full credits: the README.",
   "Not affiliated with EA UK, Electronic Arts, Warner Bros. or Microsoft. Build " PORT_COMMIT ", macOS arm64, Metal.",
   nullptr,
 };

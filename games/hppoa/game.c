@@ -18,7 +18,7 @@ int game_stick_range(void) { return 0; }
 
 int game_main(void)
 {
-    /* a skin drawn with one texture on two stages (Malfoy on the train) keeps its own colour (docs/PORTING.md) */
+    /* a skin drawn with one texture on two stages (Malfoy on the train) keeps its own colour (docs/PORTING-hppoa.md) */
     nv2a_mtl_set_repeat_layer_fix(1);
     return recomp_boot("Harry Potter and the Prisoner of Azkaban (Xbox)", 0);
 }

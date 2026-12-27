@@ -289,7 +289,7 @@ static inline uint64_t hppoa_frame_units(int at60)
 
 /* The 60 fps row: D3D's present word (a flag and the vblanks a present waits: 2) and the clock's floor (33 ms) with the
  * row on or off. Values that are neither the game's nor ours stay. The game steps by time, so each step gets half as
- * long: the walk and the scenes are not the same steps (docs/PORTING.md). */
+ * long: the walk and the scenes are not the same steps (docs/PORTING-hppoa.md). */
 static inline uint32_t hppoa_fps60_present(uint32_t word, int on)
 {
     return (word & 7u) == (on ? 2u : 1u) ? (word & ~7u) | (on ? 1u : 2u) : word;
@@ -640,7 +640,7 @@ static inline int hppoa_view_full_width(float x0, float x1, int textured)
 }
 
 /* 1 for one of the parchment bars of the menus and the loading screen (0..73 and 407..480): they go the full width on
- * every screen (the owner's choice), the picture between them stays in the middle. The inventory's grow to 81 while they slide in. */
+ * every screen, the picture between them stays in the middle. The inventory's grow to 81 while they slide in. */
 static inline int hppoa_view_parchment(float x0, float x1, float y0, float y1)
 {
     return x0 <= 0.5f && x1 >= 639.5f && y1 - y0 > 72.5f && y1 - y0 < 81.5f && (y0 <= 0.5f || y1 >= 479.5f);
@@ -801,5 +801,10 @@ static inline int hppoa_sound_source_ok(uint32_t at)
 {
     return (at >= 0x00010000u && at <= 0x04000000u - 15u) || (at >= 0x80000000u && at <= 0x84000000u - 15u);
 }
+
+/* The music library's gate (music_gate.c). service: timer functions that run now, on any thread; own: on this thread;
+ * calls: calls of the game that run now. */
+static inline int hppoa_music_call_waits(int service, int own) { return service > 0 && own == 0; }
+static inline int hppoa_music_service_may_run(int calls) { return calls == 0; }
 
 #endif

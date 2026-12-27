@@ -3,13 +3,13 @@
 //
 // Harry Potter and the Prisoner of Azkaban: its part of games/common/tests/table_test.cpp.
 
-// Picture defaults to the Xbox's 4:3: the wide shapes are experimental (docs/settings-audit.md).
+// Picture defaults to the Xbox's 4:3: the wide shapes are experimental (docs/settings-audit-hppoa.md).
 static const char *const kPictureDefault = "4:3";
 
 static void game_table_checks(const OverlayRow *) {
-  CHECK(find("Picture"));
+  CHECK(find("Aspect Ratio"));
   // The rows that change the game are off until the player turns them on.
-  for (const char *name : {"60 fps", "Skip Logo Movies", "Skip Cutscenes"}) {
+  for (const char *name : {"Frame Rate", "Skip Logo Movies", "Skip Cutscenes"}) {
     const OverlayRow *r = find(name);
     CHECK(r && r->def == 0);
   }

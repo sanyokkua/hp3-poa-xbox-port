@@ -13,6 +13,7 @@
 #include "clock.h"
 #include "view.h"
 #include "sound_guard.h"
+#include "music_gate.h"
 #include "hppoa_logic.h"
 #include "common/steplock.h"
 
@@ -360,6 +361,31 @@ void sub_002694D0(void) { hppoa_view_vertices(sub_002694D0_gen); }
 /* The decoder of music and speech (thiscall: target**, samples; ret 8): a guard against an address outside memory. */
 extern void sub_00159740_gen(void);
 void sub_00159740(void) { hppoa_sound_decode(sub_00159740_gen); }
+
+/* The interactive music library: its timer function (cdecl, one argument; the sound thread) and the calls of the game
+ * that begin with the library's "somebody is inside" counter. */
+extern void sub_0022C5E0_gen(void);
+void sub_0022C5E0(void) { hppoa_music_service(sub_0022C5E0_gen); }
+extern void sub_0022A4B0_gen(void);
+void sub_0022A4B0(void) { hppoa_music_call(sub_0022A4B0_gen); }
+extern void sub_0022A740_gen(void);
+void sub_0022A740(void) { hppoa_music_call(sub_0022A740_gen); }
+extern void sub_0022AA40_gen(void);
+void sub_0022AA40(void) { hppoa_music_call(sub_0022AA40_gen); }
+extern void sub_0022ABF0_gen(void);
+void sub_0022ABF0(void) { hppoa_music_call(sub_0022ABF0_gen); }
+extern void sub_0022AE60_gen(void);
+void sub_0022AE60(void) { hppoa_music_call(sub_0022AE60_gen); }
+extern void sub_0022AF70_gen(void);
+void sub_0022AF70(void) { hppoa_music_call(sub_0022AF70_gen); }
+extern void sub_0022B070_gen(void);
+void sub_0022B070(void) { hppoa_music_call(sub_0022B070_gen); }
+extern void sub_0022B290_gen(void);
+void sub_0022B290(void) { hppoa_music_call(sub_0022B290_gen); }
+extern void sub_0022B9A0_gen(void);
+void sub_0022B9A0(void) { hppoa_music_call(sub_0022B9A0_gen); }
+extern void sub_0022BF40_gen(void);
+void sub_0022BF40(void) { hppoa_music_call(sub_0022BF40_gen); }
 
 /* ---- the settings menu's pause (pause.c) ----------------------------------------------------------------------- */
 

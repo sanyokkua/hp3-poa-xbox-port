@@ -6,7 +6,13 @@
   "original": {
     "region": "USA",
     "serial": "0x4541004C",
-    "sha1": "efa8e05cad2c7d18906b71842ef6a5c062b1be01"
+    "sha1": "efa8e05cad2c7d18906b71842ef6a5c062b1be01",
+    "files": [
+      {
+        "name": "default.xbe",
+        "sha1": "51b09e01169fda86f2cb7e5ce45ee80a10268918"
+      }
+    ]
   },
   "project": "Harry Potter Prisoner of Azkaban for Mac",
   "status": "playable",
@@ -31,5 +37,5 @@
       "url": "https://github.com/sp00nznet/xboxrecomp"
     }
   ],
-  "notes": "macOS on Apple Silicon, USA disc only. 0.2.1: into Hogwarts with saving and loading; the later chapters are untested. 16:9 and 60 fps are experimental."
+  "notes": "macOS on Apple Silicon, USA disc only. 0.2.2: played from the train into Hogwarts and its first challenge rooms, with saving and loading; the later chapters are untested. 16:9 and 60 fps are experimental."
 }
